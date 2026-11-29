@@ -112,7 +112,7 @@ try {
   ok(content?.sections.every((s) => ["bullets", "questions", "text"].includes(s.kind) && !!s.title && (s.items?.length ?? 0) > 0) && content.sections[0].title === "Rahat bölgen" && content.sections[3].id === "self_questions", "bölümler: kind + sunucuda yerelleştirilmiş başlık (tr) + items");
   ok((await coins(A)) === 750, "coin −250 (solo_ai) düşüldü");
   const rows1 = await rowsOf(s1.id);
-  ok(rows1.length === 1 && rows1[0].status === "ready" && rows1[0].game === "red_flag" && rows1[0].prompt_version === "solo-v1.0" && rows1[0].consent_version === "test-v1", "kayıt: ready, game, prompt_version solo-v1.0, rıza sürümü");
+  ok(rows1.length === 1 && rows1[0].status === "ready" && rows1[0].game === "red_flag" && rows1[0].prompt_version === "solo-v1.1" && rows1[0].consent_version === "test-v1", "kayıt: ready, game, prompt_version solo-v1.1, rıza sürümü");
   r = await P(s1.id, A, "fake:ok");
   ok(r.status === 200 && r.json?.applied === false && r.json.status === "ready" && stable(r.json.content) === stable(content) && (await coins(A)) === 750, "ikinci POST: coin düşmez, aynı içerik (applied:false)");
   r = await G(s1.id, A);

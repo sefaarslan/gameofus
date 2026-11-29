@@ -1,7 +1,7 @@
 // Solo analiz üretimi (oyundan bağımsız): adaptörden prompt/şema/ton al → modeli çağır → doğrula (+1 düzeltme) → zarfa çevir.
 // Çekirdek oda yorumuyla ortaktır (structured.ts); yalnızca adaptörün sağladığı parçalar farklıdır.
 
-import { commonTextIssues } from "../schema.ts";
+import { commonTextIssues, sentenceCount } from "../schema.ts";
 import { generateStructured, parseJson } from "../structured.ts";
 import type { GenerateOptions, GenerateResult, Validation } from "../structured.ts";
 import type { Locale } from "../digest.ts";
@@ -23,7 +23,7 @@ const LABELS = /sağlıksız|anormal|normal değil|saf biri|aşırı katı|çok 
 const GRID_OR_NUMBER = /[\d🟢🟡🔴]/u;
 
 /** "Yumuşak" sorun: düzeltme turundan sonra da sürerse içerik yine kabul edilir (üslup/biçim). Sert sorunlar asla. */
-const SOFT = /^(Avoid empty filler|The quoted text|Put no numbers)/;
+const SOFT = /^(Avoid empty filler|The quoted text|Put no numbers|Keep the summary)/;
 export const isSoloSoftIssue = (issue: string) => SOFT.test(issue);
 
 /** Alıntı içindeki rakamlar serbest (senaryo metninde olabilir); alıntı DIŞINDAKİ rakam/emoji yasak. */
@@ -59,6 +59,7 @@ export function validateSolo<D>(adapter: SoloAdapter<unknown, D>, digest: D, loc
   if (LABELS.test(all)) issues.push("Do not label choices or the player as healthy/unhealthy, normal/abnormal or naive; there are no right answers.");
   const num = numberIssue(texts);
   if (num) issues.push(num);
+  if (sentenceCount(out.summary) > 4) issues.push("Keep the summary to 2 or 3 sentences about the big picture; the sections tell the details.");
   return issues.length ? { ok: false, issues, content: out } : { ok: true, content: out };
 }
 

@@ -15,9 +15,10 @@ export const commentarySchema = z
   .object({
     headline: text(180),
     summary: text(1400),
-    strengths: z.array(text(420)).length(3),
-    blindSpots: z.array(text(460)).min(2).max(3),
-    conversationStarters: z.array(text(300)).length(3),
+    // Madde sayısı odadaki malzemeye göre değişir (digest.plan): az olgu = kısa yorum
+    strengths: z.array(text(420)).min(1).max(3),
+    blindSpots: z.array(text(460)).min(1).max(3),
+    conversationStarters: z.array(text(300)).min(1).max(3),
   })
   .strict();
 
@@ -81,6 +82,12 @@ const LOW_BAND_BANNED = new RegExp(
   "iu",
 );
 
+/** "Bu da ... gösteriyor" türü yorum kuyrukları: cümleyi uzatır, yeni bir şey söylemez ve neden-sonuç uydurur (yumuşak sorun). */
+const INTERPRETIVE_TAIL = /(?:gösteriyor|kanıtlıyor|kanıtladınız|işaret ediyor|ortaya koy(?:uyor|du|muş))(?!\p{L})|(?<!\p{L})bu(?: da)?(?!\p{L})[^.!?]{0,120}?(?:gösterir|ortaya koyar)|\bthis (?:shows|proves|suggests|reveals|means)\b|\bwhich (?:shows|proves|suggests|reveals|means)\b|\b(?:esto|lo que) (?:muestra|demuestra|indica|revela|sugiere)\b/iu;
+
+/** Cümle sayısı (özet kısa kalsın diye) */
+export const sentenceCount = (t: string) => t.split(/[.!?…]+(?=\s|$)/u).filter((p) => p.trim()).length;
+
 /** Tırnak içindeki metni karşılaştırmak için sadeleştirir: küçük harf, noktalama ve fazla boşluk yok. */
 const normalizeQuote = (t: string) => t.toLowerCase().replace(/[.,;:!?…"“”«»'’‘`]/g, "").replace(/\s+/g, " ").trim();
 
@@ -95,7 +102,7 @@ function quotedSegments(text: string): string[] {
  * "sert" sorunlar (yüzde, burç, hüküm, düşük skor dili, dil sızıntısı, JSON kırıntısı) her zaman reddedilir.
  */
 export function isSoftIssue(issue: string): boolean {
-  return /^(Avoid empty filler|Avoid invented secrets|The quoted text|Never refer to the pair)/.test(issue);
+  return /^(Avoid empty filler|Avoid invented secrets|Avoid interpretive tails|The quoted text|Never refer to the pair|Keep the summary|A conversation starter)/.test(issue);
 }
 
 export interface QualityContext {
@@ -172,6 +179,18 @@ export function qualityIssues(
       issues.push(`Never refer to the pair in the third person ("${playerNames[0]} and ${playerNames[1]}"); address them as "you". Use a name only as the subject when contrasting what each one answered.`);
     }
   }
+
+  // Tekrar kuralları (v2.4): özet büyük resimdir; sohbet sorusu iki cevabı yeniden anlatmaz.
+  if (sentenceCount(c.summary) > 4 || quotedSegments(c.summary).length > 0) {
+    issues.push("Keep the summary to 2 or 3 sentences about the big picture, without quotations or individual answers; the lists tell the details.");
+  }
+  if (playerNames.length === 2 && playerNames.every((n) => n.trim())) {
+    const named = (t: string, n: string) => new RegExp(`(?<!\\p{L})${n.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\p{L})`, "u").test(t);
+    if (c.conversationStarters.some((q) => named(q, playerNames[0]) && named(q, playerNames[1]))) {
+      issues.push("A conversation starter must not recap both answers or name both players; ask something new about the topic.");
+    }
+  }
+  if (INTERPRETIVE_TAIL.test(original)) issues.push("Avoid interpretive tails such as 'this shows that ...'; stop after saying what happened.");
 
   // Düşük skor bandı: başlık ve özette "aynı dalgada / tam uyum / birkaç komik yanılgı" yok.
   if (ctx.band === "low" && LOW_BAND_BANNED.test(`${c.headline}\n${c.summary}`)) {

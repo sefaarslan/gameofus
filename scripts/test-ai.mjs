@@ -1,5 +1,5 @@
 // AI yorum birim testleri (ağ ve veritabanı yok; test sağlayıcısı "fake" kullanılır):  node --no-warnings scripts/test-ai.mjs
-import { ageBandFor, buildDigest } from "../lib/ai/digest.ts";
+import { ageBandFor, buildDigest, PLAN_SECTIONS, planSections } from "../lib/ai/digest.ts";
 import { allParticipantsConsented, WEB_AI_CONSENT_VERSION } from "../lib/ai/consent.ts";
 import { COMMENTARY_JSON_SCHEMA, commentarySchema, isSoftIssue, qualityIssues } from "../lib/ai/schema.ts";
 import { generateCommentary, InvalidCommentaryError } from "../lib/ai/generate.ts";
@@ -7,7 +7,7 @@ import { AiProviderError, chat } from "../lib/ai/provider.ts";
 import { parseSpec } from "../lib/ai/config.ts";
 import { zodiacSignFor } from "../lib/ai/zodiac.ts";
 import { isSensitiveTag, themeOf } from "../lib/ai/themes.ts";
-import { toneFor } from "../lib/ai/prompt.ts";
+import { itemCount, toneFor } from "../lib/ai/prompt.ts";
 import { buildFakeRoom } from "./ai/fake-room.mjs";
 import { buildMessages, promptPayload } from "../lib/ai/prompt.ts";
 
@@ -137,7 +137,8 @@ ok(d.highlights.different.length === 3 && !d.highlights.different.includes(1) &&
 // ── Şema ve kalite kuralları ────────────────────────────────────────────────
 const valid = { headline: "h", summary: "s", strengths: ["a", "b", "c"], blindSpots: ["a", "b"], conversationStarters: ["a", "b", "c"] };
 ok(commentarySchema.safeParse(valid).success, "geçerli yorum şemadan geçer");
-ok(!commentarySchema.safeParse({ ...valid, strengths: ["a"] }).success, "3 yerine 1 güçlü yön reddedilir");
+ok(commentarySchema.safeParse({ ...valid, strengths: ["a"], blindSpots: ["a"], conversationStarters: ["a"] }).success, "az malzemeli oda: listelerde 1 madde yeterli");
+ok(!commentarySchema.safeParse({ ...valid, strengths: [] }).success && !commentarySchema.safeParse({ ...valid, conversationStarters: ["a", "b", "c", "d"] }).success, "boş liste ve 3'ten uzun liste reddedilir");
 ok(!commentarySchema.safeParse({ ...valid, extra: 1 }).success, "fazladan alan reddedilir");
 ok(!commentarySchema.safeParse({ ...valid, headline: "" }).success, "boş başlık reddedilir");
 ok(qualityIssues({ ...valid, strengths: ["Ortak zemin bulmanız harika", "b", "c"] }, [], "tr").length === 1, "klişe ('ortak zemin') yakalanır");
@@ -155,9 +156,10 @@ ok(qualityIssues({ ...valid, headline: "You two are in sync" }, [], "en", lowCtx
 ok(qualityIssues({ ...valid, headline: "Aynı dalgada sörf yapıyorsunuz!" }, [], "tr", { band: "high" }).length === 0, "yüksek skor: aynı dil serbest");
 ok(qualityIssues({ ...valid, headline: "Tahminlerde çok kaçırdınız, ama keşfedecek çok şey var" }, [], "tr", lowCtx).length === 0, "düşük skor: dürüst başlık geçer");
 const quotable = ["Nazikçe 'Ben şöyle biliyordum' derim", "Sonra ikimiz kalınca söylerim"];
-ok(qualityIssues({ ...valid, summary: 'İkiniz de "Sonra ikimiz kalınca söylerim" dediniz' }, [], "tr", { quotable }).length === 0, "birebir alıntı geçer");
-ok(qualityIssues({ ...valid, summary: 'Siz "Nazikçe ben şöyle biliyorum derim" demişsiniz' }, [], "tr", { quotable }).length === 1, "bozuk alıntı ('biliyorum' ≠ 'biliyordum') yakalanır");
-ok(qualityIssues({ ...valid, summary: 'İkiniz de "Evet" dediniz' }, [], "tr", { quotable }).length === 0, "kısa alıntı serbest");
+const inList = (t) => ({ ...valid, strengths: [t, "b", "c"] });
+ok(qualityIssues(inList('İkiniz de "Sonra ikimiz kalınca söylerim" dediniz'), [], "tr", { quotable }).length === 0, "birebir alıntı geçer");
+ok(qualityIssues(inList('Siz "Nazikçe ben şöyle biliyorum derim" demişsiniz'), [], "tr", { quotable }).length === 1, "bozuk alıntı ('biliyorum' ≠ 'biliyordum') yakalanır");
+ok(qualityIssues(inList('İkiniz de "Evet" dediniz'), [], "tr", { quotable }).length === 0, "kısa alıntı serbest");
 ok(qualityIssues({ ...valid, summary: "Deniz ve Elif aynı cevabı vermiş" }, ["Deniz", "Elif"], "tr").length === 1, "çift üçüncü kişi olarak anılırsa reddedilir (hitap tutarlılığı)");
 ok(qualityIssues({ ...valid, summary: "Deniz sakin kalır, Elif karşılık verir" }, ["Deniz", "Elif"], "tr").length === 0, "kişiler ayrı ayrı adla anılabilir");
 
@@ -189,6 +191,52 @@ ok(qualityIssues(withText("Ortak noktalarınız çok, farklarınız da keşfedil
 ok(qualityIssues({ ...valid, blindSpots: ["Elif was very sure that Deniz would answer x, but Deniz actually answered y.", "ok"] }, [], "tr").length === 1, "tr çıktıda kopyalanmış İngilizce olgu cümlesi yakalanır");
 ok(qualityIssues({ ...valid, blindSpots: ["Elif was very sure that Deniz would answer x, but Deniz actually answered y.", "ok"] }, [], "en").length === 0, "en çıktıda İngilizce normaldir");
 
+// ── v2.4 tekrar kuralları: olgu dağıtımı, kısa özet, ileriye taşıyan sohbet sorusu ─────────────
+const items = (plan) => PLAN_SECTIONS.flatMap((k) => plan[k]);
+const once = (digestX) => new Set(items(digestX.plan).map((f) => f.n)).size === items(digestX.plan).length;
+ok(once(lowD) && once(highD), "her olgu ve her soru en fazla BİR listede");
+const twin = [
+  { kind: "biggest_difference", n: 1, question: "Aynı soru", sentence: "x" },
+  { kind: "both_read_each_other_correctly", n: 1, question: "Aynı soru", sentence: "y" },
+];
+ok(items(planSections(twin)).length === 1, "aynı sorudan iki olgu çıkarsa yalnızca biri kullanılır");
+ok(lowD.facts.filter((f) => f.mustCover).every((f) => items(lowD.plan).includes(f)), "düşük skorlu odada tüm zorunlu bulgular bir listeye dağıtılır");
+ok(PLAN_SECTIONS.every((k) => lowD.plan[k].length === 3), "malzeme bolsa her liste 3 olgu");
+for (let seed = 1; seed <= 60; seed++) {
+  const room10 = await buildFakeRoom({ lang: "tr", relationshipType: ["friend", "dating", "partner"][seed % 3], seed });
+  const small = { ...room10, questions: room10.questions.slice(seed % 5, (seed % 5) + 5) };
+  for (const x of [buildDigest(room10), buildDigest(small)]) {
+    const bad =
+      !once(x) ||
+      x.plan.strengths.some((f) => f.sensitive || f.kind === "biggest_difference" || f.kind === "missed_guess") ||
+      (new Set(x.facts.map((f) => f.n)).size >= 4 && PLAN_SECTIONS.some((k) => x.plan[k].length === 0 && !(k === "strengths" && !x.facts.some((f) => !f.sensitive && f.kind !== "biggest_difference" && f.kind !== "missed_guess")))) ||
+      PLAN_SECTIONS.some((k) => x.plan[k].length > 3);
+    if (bad) { ok(false, `dağıtım kuralı bozuldu (tohum ${seed}): ${JSON.stringify(Object.fromEntries(PLAN_SECTIONS.map((k) => [k, x.plan[k].map((f) => f.kind)])))} olgular ${x.facts.map((f) => f.kind)}`); }
+  }
+}
+ok(true, "60 uydurma odada (5 ve 10 soru) dağıtım kuralları denetlendi");
+const allSame = [1, 2, 3, 4, 5].map((i) => ({ n: i, kind: "answered_alike", mode: "secret_choice", theme: "t", question: `S${i}`, sentence: "x" }));
+ok(PLAN_SECTIONS.map((k) => planSections(allSame)[k].length).join() === "2,1,2", "yalnızca ortak cevaplı 5 olgu: listeler boş kalmaz, tekrar yok");
+const none = planSections([]);
+ok(PLAN_SECTIONS.every((k) => none[k].length === 0 && itemCount({ plan: none }, k) === 1), "olgu yoksa her listeden genel tabloya dayalı 1 madde istenir");
+d = buildDigest(room({ questions: [t("conflict_style", { answerB: { value: "yes" } }), t("evening_style", { answerB: { value: "yes" } }), t("tradition")] }));
+ok(d.overview.sameOn.includes("daily rhythm and habits") && d.overview.differentOn.includes("values and principles") && !JSON.stringify(d.overview.sameOn).includes("conflict"), "büyük resim: eşleşen/ayrışan alanlar; hassas konu 'aynısınız' listesine girmez");
+const pl = promptPayload(d);
+ok(pl.plan && pl.overview && !("facts" in pl), "modele dağıtılmış plan ve büyük resim gider (düz olgu listesi değil)");
+ok(pl.plan.conversationStarters.length > 0 && pl.plan.conversationStarters.every((f) => f.topic && !("sentence" in f) && !("kind" in f)), "sohbet sorusu için yalnızca konu gider (cevap yok)");
+ok([...pl.plan.strengths, ...pl.plan.blindSpots].every((f) => f.sentence && !("theme" in f) && !("n" in f)), "olgularda cümle var, tema adı yok");
+const sys = buildMessages(highD)[0].content;
+ok(PLAN_SECTIONS.every((k) => sys.includes(`"${k}" ${itemCount(highD, k)}`)) && /SHORT AND CLEAR/.test(sys) && /YES\/NO ACCURACY/.test(sys) && !/Every sentence must carry a concrete detail/.test(sys), "prompt: madde sayıları, kısa-doğru kuralı; her cümlede olgu zorunluluğu kalktı");
+ok(qualityIssues({ ...valid, summary: "Bir. İki. Üç. Dört. Beş." }, [], "tr").length === 1 && qualityIssues({ ...valid, summary: "Bir. İki. Üç." }, [], "tr").length === 0, "uzun özet yakalanır");
+ok(qualityIssues({ ...valid, summary: 'Siz "Evet" dediniz' }, [], "tr").length === 1 && qualityIssues({ ...valid, summary: 'Siz "Gün boyu sık sık yazışırız" dediniz' }, [], "tr").length === 1, "özette cevap alıntısı (kısa olsa da) yakalanır");
+const starter = (q1) => qualityIssues({ ...valid, conversationStarters: [q1] }, ["Deniz", "Elif"], "tr");
+ok(starter("Deniz plajı, Elif dağı seçti; hanginiz haklı?").length === 1, "iki adı da anan sohbet sorusu (cevap tekrarı) yakalanır");
+ok(starter("Elif, tek çantayla yola çıksan içine ilk ne koyardın?").length === 0, "tek kişiye yöneltilen soru serbest");
+const tail = (t_, loc) => qualityIssues({ ...valid, strengths: [t_] }, [], loc);
+ok(tail("İkiniz de evet dediniz, bu da uyumu gösteriyor.", "tr").length === 1 && tail("You both said yes, which shows a lot.", "en").length === 1 && tail("Ambos dijeron sí, esto demuestra mucho.", "es").length === 1, "'bu da ... gösteriyor' kuyrukları yakalanır (tr/en/es)");
+ok(tail("Ortak temponuzun eksik olduğunu gösteriyor.", "tr").length === 1, "'bu' olmadan 'gösteriyor' kuyruğu da yakalanır");
+ok(tail("Bu akşam fotoğraf albümünü açın.", "tr").length === 0 && isSoftIssue(tail("bu da bunu kanıtlıyor", "tr")[0]) && isSoftIssue(starter("Deniz ile Elif ne yapar?").at(-1)), "normal 'bu' cümlesi serbest; tekrar sorunları 'yumuşak'");
+
 // ── Prompt: kurallar ve veri/talimat ayrımı ──────────────────────────────────
 const msgs = buildMessages(buildDigest(room({ locale: "es" })));
 ok(msgs[0].role === "system" && msgs[0].content.includes("ONLY in Spanish") && msgs[0].content.includes("ustedes"), "es prompt'u İspanyolca + ustedes kuralı");
@@ -198,15 +246,15 @@ ok(msgs[1].role === "user" && !/"questions"\s*:/.test(msgs[1].content) && !msgs[
 const digest = buildDigest(room());
 const base = { provider: "fake", strictSchema: false };
 let r = await generateCommentary(digest, { ...base, model: "ok" });
-ok(r.meta.attempts === 1 && r.content.strengths.length === 3, "geçerli çıktı ilk denemede kabul");
+ok(r.meta.attempts === 1 && PLAN_SECTIONS.every((k) => r.content[k].length === itemCount(digest, k)), "geçerli çıktı ilk denemede kabul; fazla maddeler plana göre kırpılır");
 r = await generateCommentary(digest, { ...base, model: "repairable" });
 ok(r.meta.attempts === 2, "bozuk çıktı bir kez düzeltilip kabul edilir (deneme: 2)");
 ok(r.meta.totalTokens === 2800, "token toplamı iki denemeyi kapsar");
 r = await generateCommentary(digest, { ...base, model: "rate_limit_once" });
-ok(r.meta.attempts === 1 && r.content.strengths.length === 3, "kısa 429 (50 ms): bir kez bekleyip yeniden dener, kullanıcı hata görmez");
+ok(r.meta.attempts === 1 && r.content.strengths.length >= 1, "kısa 429 (50 ms): bir kez bekleyip yeniden dener, kullanıcı hata görmez");
 ok(await rejects(() => generateCommentary(digest, { ...base, model: "rate_limit" }), (e) => e instanceof AiProviderError && e.kind === "rate_limited"), "uzun 429 (1 sn bile olsa tekrar tekrar bekleme yok): ikinci 429 hata olarak çıkar");
 r = await generateCommentary(digest, { ...base, model: "rate_limit_twice" });
-ok(r.content.strengths.length === 3, "iki ardışık kısa 429: iki kez bekleyip yeniden dener, üçüncüde başarılı");
+ok(r.content.strengths.length >= 1, "iki ardışık kısa 429: iki kez bekleyip yeniden dener, üçüncüde başarılı");
 r = await generateCommentary(digest, { ...base, model: "cliche" });
 ok(r.meta.attempts === 2 && r.content.strengths[0].includes("Ortak zemin"), "yalnızca yumuşak sorun (klişe) kalırsa son denemede içerik kabul edilir (kullanıcı yorumsuz kalmaz)");
 ok(await rejects(() => generateCommentary(digest, { ...base, model: "percent" }), (e) => e instanceof InvalidCommentaryError), "sert sorun (yüzde) düzeltmeden sonra da sürerse reddedilir");

@@ -42,8 +42,8 @@ export interface RedFlagDigest {
   /** 0-100 tolerans (modele hazır verilir; metinde sayı olarak YAZILMAZ) */
   tolerance: number;
   profile: ProfileKind;
-  /** Kart sırasıyla: senaryo metni (oturum dilinde), tema, seçilen bayrak */
-  cards: Array<{ theme: string; scenario: string; flag: Flag }>;
+  /** Kart sırasıyla: senaryo metni (oturum dilinde), tema, seçilen bayrak, kartın nerede anlatılacağı */
+  cards: Array<{ theme: string; scenario: string; flag: Flag; use: "list" | "question" }>;
   /** Tema başına bayrak sayıları */
   themes: Array<{ theme: string; green: number; yellow: number; red: number }>;
   /** Hem Green hem Red içeren temalar: en ilginç karşıtlıklar */
@@ -62,6 +62,34 @@ export function profileKindOf(c: Record<Flag, number>): ProfileKind {
   return "mixed";
 }
 
+/** "Kendine sor" için en fazla bu kadar kart ayrılır */
+const MAX_QUESTION_CARDS = 3;
+
+/**
+ * Her kart TEK yerde anlatılır: ya renk listesinde ya da "Kendine sor" sorusunda (solo-v1.1; aynı kart özet, liste ve soruda üç kez
+ * geçiyordu). Sorulara öncelik sırasıyla sarı kartlar, sonra aynı temada hem yeşil hem kırmızı olanlar gider; her rengin kartlarının
+ * en az yarısı listede kalır (bölüm boş kalmasın). 9 kartta her dağılımda en az 3 aday vardır.
+ */
+export function questionCardIndexes(cards: Array<{ theme: string; flag: Flag }>, mixedThemes: string[]): Set<number> {
+  const room: Record<Flag, number> = { green: 0, yellow: 0, red: 0 };
+  for (const c of cards) room[c.flag]++;
+  for (const f of Object.keys(room) as Flag[]) room[f] = Math.floor(room[f] / 2); // sorulara gidebilecek en fazla kart
+  const picked = new Set<number>();
+  const themes = new Set<string>();
+  while (picked.size < MAX_QUESTION_CARDS) {
+    const score = (i: number) => (cards[i].flag === "yellow" ? 4 : 0) + (mixedThemes.includes(cards[i].theme) ? 2 : 0) + (themes.has(cards[i].theme) ? 0 : 1);
+    const next = cards
+      .map((_, i) => i)
+      .filter((i) => !picked.has(i) && room[cards[i].flag] > 0)
+      .sort((a, b) => score(b) - score(a) || a - b)[0];
+    if (next === undefined) break;
+    picked.add(next);
+    room[cards[next].flag]--;
+    themes.add(cards[next].theme);
+  }
+  return picked;
+}
+
 /** Profile göre oyuna özel ton ve bölüm yönergesi (İngilizce) */
 const PROFILE_NOTES: Record<ProfileKind, string> = {
   all_green:
@@ -71,7 +99,7 @@ const PROFILE_NOTES: Record<ProfileKind, string> = {
   mostly_green:
     "PROFILE: mostly green, with a few yellow or red cards. Easygoing overall; name the few exceptions concretely.",
   all_red:
-    "PROFILE: the player marked EVERY card red. Be clear and protective of those standards: firm, never paranoid, rigid, closed-off or difficult, and no exaggeration. Leave \"green_zone\" and \"gray_areas\" EMPTY. The self-questions ask what each red protects and whether any situation could ever be 'it depends'.",
+    "PROFILE: the player marked EVERY card red. Be clear and protective of those standards: firm, never paranoid, rigid, closed-off or difficult, and no exaggeration. Leave \"green_zone\" and \"gray_areas\" EMPTY. The self-questions ask what a red protects and whether such a situation could ever be 'it depends'.",
   mostly_red:
     "PROFILE: mostly red. Clear and protective standards, no exaggeration, never paranoid or rigid. Use the few green or yellow cards as the contrast: where the player is willing to be flexible.",
   all_yellow:
@@ -79,7 +107,7 @@ const PROFILE_NOTES: Record<ProfileKind, string> = {
   mostly_yellow:
     "PROFILE: mostly 'it depends'. Contextual and thoughtful; use the few green or red cards as anchors and ask what tips the rest.",
   mixed:
-    "PROFILE: a mix. Say in which themes the player is relaxed and in which firm (use the theme summary). Themes that contain BOTH a green and a red card are the most interesting contrast: build the self-questions around them and around the yellow cards.",
+    "PROFILE: a mix. Say in which themes the player is relaxed and in which firm (use the theme summary). Themes that contain BOTH a green and a red card are the most interesting contrast.",
 };
 
 function isCompleted(session: SoloSessionRow): boolean {
@@ -96,37 +124,37 @@ export const redFlagAdapter: SoloAdapter<RedFlagInput, RedFlagDigest> = {
       id: "green_zone",
       kind: "bullets",
       min: 0,
-      max: 4,
+      max: 3,
       titles: { tr: "Rahat bölgen", en: "Your comfort zone", es: "Tu zona de confort" },
       instruction:
-        "Based ONLY on the GREEN cards: what kinds of situations the player is relaxed about. One bullet per theme or notable card (group cards of the same theme in one bullet). Empty array if there are no green cards.",
+        "Based ONLY on GREEN cards whose use is \"list\": what kinds of situations the player is relaxed about. Each bullet brings together the cards that have something in common (use fewer bullets rather than one per card) and names each situation in a few words, never retelling the scenario. Empty array if there are no green cards.",
     },
     {
       id: "red_lines",
       kind: "bullets",
       min: 0,
-      max: 4,
+      max: 3,
       titles: { tr: "Kırmızı çizgilerin", en: "Your red lines", es: "Tus líneas rojas" },
       instruction:
-        "Based ONLY on the RED cards: where the player's line is clear. One bullet per theme or notable card. Empty array if there are no red cards.",
+        "Based ONLY on RED cards whose use is \"list\": where the player's line is clear. Group cards and name each situation in a few words, never retelling the scenario. Empty array if there are no red cards.",
     },
     {
       id: "gray_areas",
       kind: "bullets",
       min: 0,
-      max: 4,
+      max: 3,
       titles: { tr: "Gri alanların", en: "Your gray areas", es: "Tus zonas grises" },
       instruction:
-        "Based ONLY on the YELLOW cards ('it depends'): what the player could not decide on at a glance. Describe the situation; do not invent what tips it either way. Empty array if there are no yellow cards.",
+        "Based ONLY on YELLOW cards ('it depends') whose use is \"list\": what the player could not decide on at a glance. Name each situation in a few words; do not invent what tips it either way. Empty array if there are no yellow cards.",
     },
     {
       id: "self_questions",
       kind: "questions",
       min: 2,
-      max: 4,
+      max: 3,
       titles: { tr: "Kendine sor", en: "Ask yourself", es: "Pregúntate" },
       instruction:
-        "Open questions the player can ask THEMSELVES, derived from their own choices (especially the yellow cards and surprising contrasts such as a green and a red card in the same theme). They must not steer the answer or contain a verdict.",
+        "Open questions the player can ask THEMSELVES, built ONLY from cards whose use is \"question\": one question per such card, under 30 words. These cards appear nowhere else. Every question must go beyond the card: change one concrete detail (\"what if it happened again and again\", \"what if it were someone you had just met\") or ask what they would want to happen next. Never simply ask how acceptable the card is or how it would make them feel. No steering and no verdict.",
     },
   ],
 
@@ -142,7 +170,7 @@ export const redFlagAdapter: SoloAdapter<RedFlagInput, RedFlagDigest> = {
     if (!isCompleted(session)) return null;
     const saved = session.answers as Record<string, Flag>;
     const byId = new Map(input.scenarios.map((s) => [s.id, s]));
-    const cards: RedFlagDigest["cards"] = [];
+    const cards: Array<{ theme: string; scenario: string; flag: Flag }> = [];
     for (const id of session.scenario_ids) {
       const s = byId.get(id);
       if (!s) return null;
@@ -155,6 +183,8 @@ export const redFlagAdapter: SoloAdapter<RedFlagInput, RedFlagDigest> = {
       t[c.flag]++;
       themes.set(c.theme, t);
     }
+    const mixedThemes = [...themes.values()].filter((t) => t.green > 0 && t.red > 0).map((t) => t.theme);
+    const forQuestions = questionCardIndexes(cards, mixedThemes);
     const locale = (["tr", "en", "es"] as const).includes(session.locale as Locale) ? (session.locale as Locale) : "tr";
     return {
       locale,
@@ -162,9 +192,9 @@ export const redFlagAdapter: SoloAdapter<RedFlagInput, RedFlagDigest> = {
       counts: profile.counts,
       tolerance: profile.tolerance,
       profile: profileKindOf(profile.counts),
-      cards,
+      cards: cards.map((c, i) => ({ ...c, use: forQuestions.has(i) ? ("question" as const) : ("list" as const) })),
       themes: [...themes.values()],
-      mixedThemes: [...themes.values()].filter((t) => t.green > 0 && t.red > 0).map((t) => t.theme),
+      mixedThemes,
     };
   },
 
@@ -188,7 +218,7 @@ export const redFlagAdapter: SoloAdapter<RedFlagInput, RedFlagDigest> = {
     return [
       "GAME: \"Red Flag Minefield\". The player saw 9 situations and marked each one as GREEN (fine with me), YELLOW (it depends) or RED (red flag). There is NO right answer: the result is only a tolerance profile built from these choices.",
       context,
-      'The payload has "cards" (scenario text, theme, the player\'s flag), "counts", "tolerance" (0-100, for you only: never write it as a number) and "profile".',
+      'The payload has "cards" (scenario text, theme, the player\'s flag, and "use": where that card is told), "counts", "tolerance" (0-100, for you only: never write it as a number) and "profile".',
       PROFILE_NOTES[d.profile],
       "SENSITIVE: some scenarios touch control, humiliation, pressure, harassment or violence. Never joke about them. If the player marked such a situation GREEN, you may add at most one gentle, non-judgmental line (in \"gray_areas\" or in a self-question) saying it can be worth a second look, perhaps with someone they trust. Never alarm, never judge, never diagnose.",
     ].join("\n");

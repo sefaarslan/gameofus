@@ -113,12 +113,27 @@ export interface Fact {
   sensitive?: true;
   /** Yorumda mutlaka ele alınması gereken olgu (en büyük farklılıklar ve "aynı cevap, yanlış tahmin") */
   mustCover?: true;
+  /** Sorunun sırası (aynı soru iki listeye dağıtılmasın diye); modele gönderilmez */
+  n: number;
   question: string;
   /**
    * Olgunun açık, kendi içinde tam İngilizce cümlesi (kim kimi/neyi nasıl yaptı). Model, "by/about" gibi alanları
    * kendi birleştirmek yerine bu cümleyi kullanır: kişi atıflarındaki hatalar ancak böyle azaldı.
    */
   sentence: string;
+}
+
+/** Olgulardan beslenen çıktı listeleri */
+export const PLAN_SECTIONS = ["strengths", "blindSpots", "conversationStarters"] as const;
+export type PlanSection = (typeof PLAN_SECTIONS)[number];
+/** Hangi olgu hangi listede anlatılacak. Her olgu EN FAZLA bir listededir (aynı an iki kez anlatılmasın). */
+export type CommentaryPlan = Record<PlanSection, Fact[]>;
+
+/** Özetin "büyük resmi": cevapların bu turda eşleştiği / ayrıştığı / karışık olduğu alanlar (tema adları, İngilizce) */
+export interface CommentaryOverview {
+  sameOn: string[];
+  differentOn: string[];
+  mixedOn: string[];
 }
 
 export type ScoreBand = "high" | "medium" | "low";
@@ -162,8 +177,11 @@ export interface CommentaryDigest {
     misses: Array<{ by: string; n: number }>;
     bothReadCorrectly: number[];
   };
-  /** Yorumun dayanacağı olgu kartları (modele giden asıl içerik) */
+  /** Yorumun dayanabileceği tüm olgu kartları */
   facts: Fact[];
+  /** Olguların listelere dağıtımı (modele giden asıl içerik) */
+  plan: CommentaryPlan;
+  overview: CommentaryOverview;
   /** Temalar arası örüntüler (tek tek cevap değil "büyük resim"): ör. "para konusunda hep aynı cevapları verdiniz" */
   patterns: string[];
   /** Tam soru listesi: test/inceleme içindir, modele GÖNDERİLMEZ */
@@ -240,6 +258,63 @@ function themePatterns(questions: DigestQuestion[]): string[] {
     }
   }
   return out.slice(0, 4);
+}
+
+/** Bir listedeki en fazla madde */
+const MAX_PER_SECTION = 3;
+/** Listenin istediği olgu türleri (öncelik sırasıyla) */
+const PREFERRED: Record<PlanSection, FactKind[]> = {
+  strengths: ["answered_alike", "both_read_each_other_correctly", "answered_similarly"],
+  conversationStarters: ["biggest_difference", "missed_guess", "answered_alike", "answered_similarly", "both_read_each_other_correctly"],
+  blindSpots: ["same_answer_wrong_guess", "missed_guess", "biggest_difference"],
+};
+/** Liste boş kalacaksa ilk turda alabileceği türler */
+const FALLBACK: Record<PlanSection, FactKind[]> = {
+  strengths: ["same_answer_wrong_guess"], // "sandığınızdan çok benziyorsunuz"
+  conversationStarters: ["same_answer_wrong_guess"],
+  blindSpots: ["answered_similarly", "answered_alike", "both_read_each_other_correctly"],
+};
+
+/**
+ * Olguları listelere dağıtır: her olgu en fazla BİR listeye gider (v2.4). Eskiden özet, "merak edilecekler" ve sohbet soruları
+ * aynı birkaç olguyu kullanmak zorundaydı; model de aynı anı üç dört kez anlatıyordu. Listeler sırayla birer olgu alır, böylece
+ * az malzemeli odada metin kısalır (dolgu üretilmez). Hassas olgu güçlü yönlere girmez.
+ */
+export function planSections(facts: Fact[]): CommentaryPlan {
+  const plan: CommentaryPlan = { strengths: [], blindSpots: [], conversationStarters: [] };
+  // Aynı soru iki ayrı olguya yol açabilir (ör. "çok farklı cevap" + "ikisi de doğru bildi"): soru da en fazla BİR kez kullanılır.
+  const usedQuestions = new Set<number>();
+  const take = (section: PlanSection, kinds: FactKind[]): boolean => {
+    for (const kind of kinds) {
+      const fact = facts.find((f) => f.kind === kind && !usedQuestions.has(f.n) && !(section === "strengths" && f.sensitive));
+      if (fact) {
+        usedQuestions.add(fact.n);
+        plan[section].push(fact);
+        return true;
+      }
+    }
+    return false;
+  };
+  const turn: PlanSection[] = ["strengths", "conversationStarters", "blindSpots"];
+  for (const s of turn) if (!take(s, PREFERRED[s])) take(s, FALLBACK[s]);
+  for (let round = 1; round < MAX_PER_SECTION; round++) for (const s of turn) take(s, PREFERRED[s]);
+  return plan;
+}
+
+function overviewOf(questions: DigestQuestion[]): CommentaryOverview {
+  const same = new Set<string>();
+  const different = new Set<string>();
+  for (const x of questions) {
+    const theme = themeOf(x.tag);
+    if (theme === "general topics") continue;
+    if (x.relation === "different") different.add(theme);
+    else if (!isSensitiveTag(x.tag)) same.add(theme); // hassas konuda "aynısınız" kutlaması yok
+  }
+  return {
+    sameOn: [...same].filter((t) => !different.has(t)),
+    differentOn: [...different].filter((t) => !same.has(t)),
+    mixedOn: [...same].filter((t) => different.has(t)),
+  };
 }
 
 function profilesFor(room: RawRoom, nameA: string, nameB: string): CommentaryDigest["profiles"] | undefined {
@@ -350,6 +425,7 @@ export function buildDigest(room: RawRoom): CommentaryDigest {
     const [a, b] = [x.answers[nameA], x.answers[nameB]];
     facts.push({
       kind: "biggest_difference",
+      n: x.n,
       mode: x.mode,
       ...themeFields(x.tag),
       ...must,
@@ -377,6 +453,7 @@ export function buildDigest(room: RawRoom): CommentaryDigest {
       .join(", and ");
     facts.push({
       kind: "same_answer_wrong_guess",
+      n: x.n,
       mode: x.mode,
       ...themeFields(x.tag),
       ...must,
@@ -393,13 +470,14 @@ export function buildDigest(room: RawRoom): CommentaryDigest {
       x.mode === "orderline"
         ? `${g.by} guessed that ${g.about} would put "${top(g.guess)}" first when ranking the options, but ${g.about} actually put "${top(actual)}" first. (This is about ${g.by} misreading ${g.about}'s priorities.)`
         : `${g.by} guessed that ${g.about} ${wouldSay(x.mode, g.guess)}, but ${g.about} actually ${said(x.mode, actual)}. (This is about ${g.by} misreading ${g.about}.)`;
-    facts.push({ kind: "missed_guess", mode: x.mode, ...themeFields(x.tag), question: x.question, sentence });
+    facts.push({ kind: "missed_guess", n: x.n, mode: x.mode, ...themeFields(x.tag), question: x.question, sentence });
   }
   for (const n of shared) {
     const x = byN.get(n)!;
     const a = x.answers[nameA];
     facts.push({
       kind: "answered_alike",
+      n: x.n,
       mode: x.mode,
       ...themeFields(x.tag),
       question: x.question,
@@ -416,6 +494,7 @@ export function buildDigest(room: RawRoom): CommentaryDigest {
     const [a, b] = [x.answers[nameA], x.answers[nameB]];
     facts.push({
       kind: "answered_similarly",
+      n: x.n,
       mode: x.mode,
       ...themeFields(x.tag),
       question: x.question,
@@ -429,6 +508,7 @@ export function buildDigest(room: RawRoom): CommentaryDigest {
     const x = byN.get(n)!;
     facts.push({
       kind: "both_read_each_other_correctly",
+      n: x.n,
       mode: x.mode,
       ...themeFields(x.tag),
       question: x.question,
@@ -483,6 +563,8 @@ export function buildDigest(room: RawRoom): CommentaryDigest {
       ),
     },
     facts,
+    plan: planSections(facts),
+    overview: overviewOf(questions),
     patterns,
     questions,
     quotable,

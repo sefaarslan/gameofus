@@ -1,7 +1,8 @@
 // Oda yorumu üretimi: prompt kur → modeli çağır → JSON'u ayrıştır → şema + kalite kurallarıyla doğrula → gerekirse BİR kez düzelttir.
 // Çekirdek (structured.ts) solo analizle paylaşılır; burada yalnızca odaya özel prompt/şema/doğrulama bağlanır.
 
-import { buildMessages, PROMPT_VERSION } from "./prompt.ts";
+import { buildMessages, itemCount, PROMPT_VERSION } from "./prompt.ts";
+import { PLAN_SECTIONS } from "./digest.ts";
 import type { CommentaryDigest } from "./digest.ts";
 import { COMMENTARY_JSON_SCHEMA, commentarySchema, isSoftIssue, qualityIssues } from "./schema.ts";
 import type { Commentary } from "./schema.ts";
@@ -18,6 +19,14 @@ function validate(text: string, digest: CommentaryDigest): Validation<Commentary
     json = parseJson(text);
   } catch {
     return { ok: false, issues: ["The output is not valid JSON. Return ONLY one JSON object."] };
+  }
+  // İstenenden uzun listeler düzeltme turu harcamadan kırpılır: fazladan maddeler zaten bir olgunun tekrarıdır.
+  if (json && typeof json === "object") {
+    const obj = json as Record<string, unknown>;
+    for (const key of PLAN_SECTIONS) {
+      const list = obj[key];
+      if (Array.isArray(list) && list.length > itemCount(digest, key)) obj[key] = list.slice(0, itemCount(digest, key));
+    }
   }
   const parsed = commentarySchema.safeParse(json);
   if (!parsed.success) {
