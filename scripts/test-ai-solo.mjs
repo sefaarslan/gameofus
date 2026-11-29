@@ -37,7 +37,7 @@ let r = await generateSoloAnalysis(fakeGame, { note: "x" }, "en", { provider: "f
 ok(r.content.gameType === "fake_game" && r.content.sections.map((s) => s.id).join() === "story,tags" && r.content.sections[0].kind === "text" && r.content.sections[0].title === "Story", "genel boru hattı sahte oyunla çalışır: zarf + yerelleştirilmiş başlık (yeni oyun için route/şema değişmez)");
 const routeSrc = readFileSync("app/api/solo/[sessionId]/ai-analysis/route.ts", "utf8");
 ok(!/red_flag|redFlag|red-flag/i.test(routeSrc), "route dosyasında oyuna özel hiçbir şey yok (yalnızca registry)");
-ok(SOLO_PROMPT_VERSION === "solo-v1.1", "prompt sürümü solo-v1.1");
+ok(SOLO_PROMPT_VERSION === "solo-v1.2", "prompt sürümü solo-v1.2");
 
 // ── Red Flag digest: 5 profil ─────────────────────────────────────────────────
 const dig = (profile, over = {}) => { const { session, input } = buildFakeSolo({ profile, ...over }); return { session, input, d: redFlagAdapter.buildDigest(session, input) }; };
@@ -76,7 +76,15 @@ const msgs = buildSoloMessages(redFlagAdapter, sr, "tr");
 ok(msgs[0].content.includes("all text in Turkish") && !msgs[0].content.includes("{LANGUAGE}") && ["green_zone", "red_lines", "gray_areas", "self_questions"].every((id) => msgs[0].content.includes(`"${id}"`)), "prompt: dil ve tüm bölüm kimlikleri");
 ok(/exactly ONE red card/.test(msgs[0].content) && /EVERY card red/.test(buildSoloMessages(redFlagAdapter, rd, "tr")[0].content) && /EVERY card green/.test(buildSoloMessages(redFlagAdapter, g, "tr")[0].content), "prompt: ton dağılıma bağlı (8Y+1K, hepsi kırmızı, hepsi yeşil)");
 ok(/NO RIGHT ANSWERS/.test(msgs[0].content) && /Never compare the player with other people/.test(msgs[0].content) && /NO NUMBERS OR GRIDS/.test(msgs[0].content), "prompt: yargısız, kıyassız, sayısız");
-ok(msgs[1].role === "user" && JSON.parse(msgs[1].content).cards.length === 9, "kullanıcı yükü: 9 kart");
+const sent = JSON.parse(msgs[1].content);
+ok(msgs[1].role === "user" && sent.listCards.length + sent.questionCards.length === 9 && !("cards" in sent), "kullanıcı yükü: 9 kart, iki ayrı listede");
+for (const p of Object.keys(PROFILES)) {
+  const d = dig(p).d;
+  const x = redFlagAdapter.payload(d);
+  const listed = new Set(x.listCards.map((c) => c.scenario));
+  ok(x.questionCards.length >= 2 && x.questionCards.every((c) => !listed.has(c.scenario)) && listed.size + x.questionCards.length === 9 && [...x.listCards, ...x.questionCards].every((c) => !("use" in c)), `${p}: soru kartları liste kartlarıyla çakışmaz`);
+}
+ok(/"listCards"/.test(msgs[0].content) && /"questionCards"/.test(msgs[0].content) && !/use is/.test(msgs[0].content), "prompt iki listeyi anlatıyor");
 
 // ── Zarf ve şema ──────────────────────────────────────────────────────────────
 const secs = redFlagAdapter.sections;
@@ -119,7 +127,7 @@ ok(!V({ summary: "Burcunun etkisi var." }).ok, "burç/astroloji sözcüğü redd
 // ── Üretim boru hattı (test sağlayıcısı) ──────────────────────────────────────
 const base = { provider: "fake", strictSchema: false };
 r = await generateSoloAnalysis(redFlagAdapter, mx, "tr", { ...base, model: "ok" });
-ok(r.meta.attempts === 1 && r.meta.promptVersion === "solo-v1.1" && r.content.sections.length >= 2 && r.content.gameType === "red_flag", "geçerli çıktı ilk denemede kabul, prompt sürümü kayıtlı");
+ok(r.meta.attempts === 1 && r.meta.promptVersion === "solo-v1.2" && r.content.sections.length >= 2 && r.content.gameType === "red_flag", "geçerli çıktı ilk denemede kabul, prompt sürümü kayıtlı");
 r = await generateSoloAnalysis(redFlagAdapter, mx, "tr", { ...base, model: "repairable" });
 ok(r.meta.attempts === 2, "bozuk çıktı bir kez düzeltilir");
 r = await generateSoloAnalysis(redFlagAdapter, mx, "tr", { ...base, model: "cliche" });

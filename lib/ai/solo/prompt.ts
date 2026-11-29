@@ -1,4 +1,4 @@
-// Solo analiz prompt'u (sürüm `solo-v1.1`: her kart tek yerde, özet yalnızca büyük resim): oyundan bağımsız ortak kurallar + adaptörün oyuna özel yönergeleri + bölüm şeması.
+// Solo analiz prompt'u (sürüm `solo-v1.2`: her kart tek yerde, liste ve soru kartları ayrı gider; özet yalnızca büyük resim): oyundan bağımsız ortak kurallar + adaptörün oyuna özel yönergeleri + bölüm şeması.
 // Oda yorumuyla aynı ilkeler (v2.2'de öğrenilenler): hesap kodda, model yorumlar; her iddia veriye dayanır; birebir alıntı; tutarlı hitap;
 // skora/dağılıma bağlı dürüst ton; veri ve talimat ayrımı.
 
@@ -6,7 +6,7 @@ import type { ChatMessage } from "../provider.ts";
 import type { Locale } from "../digest.ts";
 import type { SoloAdapter } from "./types.ts";
 
-export const SOLO_PROMPT_VERSION = "solo-v1.1";
+export const SOLO_PROMPT_VERSION = "solo-v1.2";
 
 const LANGUAGE_NAME: Record<Locale, string> = { tr: "Turkish", en: "English", es: "Spanish" };
 

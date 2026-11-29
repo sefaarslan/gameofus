@@ -127,7 +127,7 @@ export const redFlagAdapter: SoloAdapter<RedFlagInput, RedFlagDigest> = {
       max: 3,
       titles: { tr: "Rahat bölgen", en: "Your comfort zone", es: "Tu zona de confort" },
       instruction:
-        "Based ONLY on GREEN cards whose use is \"list\": what kinds of situations the player is relaxed about. Each bullet brings together the cards that have something in common (use fewer bullets rather than one per card) and names each situation in a few words, never retelling the scenario. Empty array if there are no green cards.",
+        "Based ONLY on GREEN cards in \"listCards\": what kinds of situations the player is relaxed about. Each bullet brings together the cards that have something in common (use fewer bullets rather than one per card) and names each situation in a few words, never retelling the scenario. Empty array if there are no green cards.",
     },
     {
       id: "red_lines",
@@ -136,7 +136,7 @@ export const redFlagAdapter: SoloAdapter<RedFlagInput, RedFlagDigest> = {
       max: 3,
       titles: { tr: "Kırmızı çizgilerin", en: "Your red lines", es: "Tus líneas rojas" },
       instruction:
-        "Based ONLY on RED cards whose use is \"list\": where the player's line is clear. Group cards and name each situation in a few words, never retelling the scenario. Empty array if there are no red cards.",
+        "Based ONLY on RED cards in \"listCards\": where the player's line is clear. Group cards and name each situation in a few words, never retelling the scenario. Empty array if there are no red cards.",
     },
     {
       id: "gray_areas",
@@ -145,7 +145,7 @@ export const redFlagAdapter: SoloAdapter<RedFlagInput, RedFlagDigest> = {
       max: 3,
       titles: { tr: "Gri alanların", en: "Your gray areas", es: "Tus zonas grises" },
       instruction:
-        "Based ONLY on YELLOW cards ('it depends') whose use is \"list\": what the player could not decide on at a glance. Name each situation in a few words; do not invent what tips it either way. Empty array if there are no yellow cards.",
+        "Based ONLY on YELLOW cards ('it depends') in \"listCards\": what the player could not decide on at a glance. Name each situation in a few words; do not invent what tips it either way. Empty array if there are no yellow cards.",
     },
     {
       id: "self_questions",
@@ -154,7 +154,7 @@ export const redFlagAdapter: SoloAdapter<RedFlagInput, RedFlagDigest> = {
       max: 3,
       titles: { tr: "Kendine sor", en: "Ask yourself", es: "Pregúntate" },
       instruction:
-        "Open questions the player can ask THEMSELVES, built ONLY from cards whose use is \"question\": one question per such card, under 30 words. These cards appear nowhere else. Every question must go beyond the card: change one concrete detail (\"what if it happened again and again\", \"what if it were someone you had just met\") or ask what they would want to happen next. Never simply ask how acceptable the card is or how it would make them feel. No steering and no verdict.",
+        "Open questions the player can ask THEMSELVES, built ONLY from \"questionCards\": one question per card there, under 30 words. These cards appear nowhere else. Every question must go beyond the card: change one concrete detail (\"what if it happened again and again\", \"what if it were someone you had just met\") or ask what they would want to happen next. Never simply ask how acceptable the card is or how it would make them feel. No steering and no verdict.",
     },
   ],
 
@@ -199,12 +199,15 @@ export const redFlagAdapter: SoloAdapter<RedFlagInput, RedFlagDigest> = {
   },
 
   payload(d) {
+    // Kartlar AYRI listelerde gider: tek listede "use" etiketi verildiğinde model aynı kartı hem listede hem soruda anlatabiliyordu.
+    const cards = (use: "list" | "question") => d.cards.filter((c) => c.use === use).map(({ theme, scenario, flag }) => ({ theme, scenario, flag }));
     return {
       context: d.context,
       counts: d.counts,
       tolerance: d.tolerance,
       profile: d.profile,
-      cards: d.cards,
+      listCards: cards("list"),
+      questionCards: cards("question"),
       themes: d.themes,
       ...(d.mixedThemes.length ? { mixedThemes: d.mixedThemes } : {}),
     };
@@ -218,7 +221,7 @@ export const redFlagAdapter: SoloAdapter<RedFlagInput, RedFlagDigest> = {
     return [
       "GAME: \"Red Flag Minefield\". The player saw 9 situations and marked each one as GREEN (fine with me), YELLOW (it depends) or RED (red flag). There is NO right answer: the result is only a tolerance profile built from these choices.",
       context,
-      'The payload has "cards" (scenario text, theme, the player\'s flag, and "use": where that card is told), "counts", "tolerance" (0-100, for you only: never write it as a number) and "profile".',
+      'The payload splits the 9 cards (scenario text, theme, the player\'s flag) into two lists that never overlap: "listCards" are told ONLY in the colour sections, "questionCards" ONLY in "self_questions". It also has "counts" (all 9 cards), "tolerance" (0-100, for you only: never write it as a number) and "profile".',
       PROFILE_NOTES[d.profile],
       "SENSITIVE: some scenarios touch control, humiliation, pressure, harassment or violence. Never joke about them. If the player marked such a situation GREEN, you may add at most one gentle, non-judgmental line (in \"gray_areas\" or in a self-question) saying it can be worth a second look, perhaps with someone they trust. Never alarm, never judge, never diagnose.",
     ].join("\n");

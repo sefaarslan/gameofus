@@ -618,7 +618,7 @@ Oturum yok, başkasının oturumu ya da anonim web oturumu (`user_id` boş) → 
 
 **Modele giden veri (Red Flag):** set kategorisi (arkadaşlık/sevgili), 9 kartın senaryo metni (herkese açık içerik) + tema + seçilen bayrak, kodda hesaplanmış sayılar
 (Green/Yellow/Red adedi, tolerans, profil türü). Ad, cinsiyet, doğum tarihi, e-posta, kimlikler GİTMEZ; solo AI'a cinsiyet gitmez (CLAUDE.md §9). Prompt sürümü
-`solo-v1.1` (`ai_solo_analyses.prompt_version`).
+`solo-v1.2` (`ai_solo_analyses.prompt_version`).
 
 **Saklama:** analiz oturuma bağlıdır; oturum silinince (90 günlük temizlik, hesap silme) ve satın alan kullanıcı silinince analiz de silinir (cascade).
 Migration: `20260617000000_ai_solo_analysis.sql`.
