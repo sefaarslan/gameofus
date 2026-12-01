@@ -94,7 +94,7 @@ Puedes retirarlo en cualquier momento. El comentario generado se conserva hasta 
 
 1. ~~**Karşı oyuncunun rızası.**~~ **KARAR VERİLDİ ve uygulandı (2026-10-29):** yorum yalnızca odadaki HERKESİN rızası varsa üretilir.
    Hesaplı oyuncunun rızası `users`'ta (bu metin, `ai-v2`); mobilden kurulmuş odaya web'den katılan hesapsız misafir ise katılma ekranındaki **isteğe bağlı,
-   varsayılan kapalı** kutuyla onay verir (`messages/*.json` → `join.aiConsent`, sürüm `web-ai-v1`, `participants.ai_consent_at/version`).
+   varsayılan kapalı** kutuyla onay verir (`messages/*.json` → `join.aiConsent`, sürüm `web-ai-v2`, `participants.ai_consent_at/version`; bu taslak henüz DeepSeek ve Çin'de işlemeyi ANLATMIYOR, mobil metin hazırlanırken güncellenmeli).
    Rıza yoksa sunucu hiçbir veri göndermeden ve coin düşmeden `403 AI_PARTNER_CONSENT_REQUIRED` döner. Web metni bu belgedeki metinle aynı veri listesini içermeli:
    biri değişirse ikisini birlikte güncelle. Mobilde bu hata kodu için kullanıcıya anlaşılır mesaj gösterilmeli ("Diğer oyuncu yapay zekâ yorumuna izin vermedi").
    Mobilden kurulan odada KARŞI taraf da mobil kullanıcıysa onun rızası da `users`'tan aranır: o da `ai-v2` rıza ekranını geçmiş olmalı.

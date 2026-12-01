@@ -272,7 +272,7 @@ process.env.NODE_ENV = prev;
 
 // ── Rıza: yorum iki oyuncunun verisini kullanır, ikisinin de rızası gerekir ─────────────────
 const T = "2026-10-29T00:00:00Z";
-ok(WEB_AI_CONSENT_VERSION === "web-ai-v1", "web rıza sürümü sabit (metin değişince bilinçli artırılır)");
+ok(WEB_AI_CONSENT_VERSION === "web-ai-v2", "web rıza sürümü sabit (metin değişince bilinçli artırılır)");
 ok(allParticipantsConsented([{ user_id: "u1", ai_consent_at: null }, { user_id: "u2", ai_consent_at: null }], { u1: T, u2: T }) === true, "iki hesaplı oyuncu da rıza verdi → izin");
 ok(allParticipantsConsented([{ user_id: "u1", ai_consent_at: null }, { user_id: "u2", ai_consent_at: null }], { u1: T, u2: null }) === false, "hesaplı misafir rıza vermedi → izin yok");
 ok(allParticipantsConsented([{ user_id: "u1", ai_consent_at: null }, { user_id: null, ai_consent_at: T }], { u1: T }) === true, "hesaplı kurucu + rızalı web misafiri → izin");

@@ -4,7 +4,7 @@ import type { LegalDoc, LegalLocale } from "./types";
 
 const tr: LegalDoc = {
   title: "Gizlilik Politikası",
-  updated: "Son güncelleme: 28 Kasım 2026",
+  updated: "Son güncelleme: 1 Aralık 2026",
   intro: [
     "Game of Us, iki kişinin birbirini daha iyi tanıması için hazırlanmış bir oyundur. Web'de (gameofus.app) ve mobil uygulamada oynanır. Bu sayfa hangi verileri topladığımızı, nasıl kullandığımızı ve nasıl sildirebileceğinizi anlatır.",
     "Veri sorumlusu: Game of Us · gameofusapp@gmail.com",
@@ -17,7 +17,7 @@ const tr: LegalDoc = {
           list: [
             "Web'de hesap açmadan oynarsınız; mobil uygulamada Google veya Apple ile giriş gerekir.",
             "Oyun arkadaşınız cevaplarınızı ancak ikiniz de turunuzu bitirince görür.",
-            "Yapay zekâ yorumu isteğe bağlıdır ve onayınızla çalışır.",
+            "Yapay zekâ yorumu isteğe bağlıdır ve onayınızla çalışır. Açılırsa oyun verileri Çin'de işlenebilir.",
             "Mobil uygulamada reklam gösterilebilir; web'de reklam yoktur.",
             "Verilerinizi satmayız.",
             "Telefon numaranızı, rehberinizi, hassas konumunuzu, fotoğraflarınızı ve mikrofonunuzu istemeyiz.",
@@ -63,7 +63,8 @@ const tr: LegalDoc = {
       title: "Yapay zekâ yorumu",
       blocks: [
         "Yorum isteğe bağlıdır ve mobil uygulamada başlatılır. İki kişilik oyunda iki oyuncunun da onayı gerekir.",
-        "Yorumu üretmek için yapay zekâ sağlayıcımız **Groq**'a oyun içeriği (sorular, cevaplar, tahminler), oyuncu adları, oyun dili ve ilişki türü, doğum tarihinden türetilen genel bilgiler (ör. yaş aralığı) ve gerektiğinde cinsiyet gönderilir. Tek kişilik analizde yalnızca oyun içeriği ve dil gönderilir. E-posta adresiniz, hesap kimliğiniz ve doğum tarihinizin kendisi gönderilmez.",
+        "Yorumu üretmek için ana yapay zekâ sağlayıcımız **DeepSeek**'tir; DeepSeek'ten sonuç alınamazsa yedek sağlayıcımız **Groq** kullanılır. Sağlayıcıya oyun içeriği (sorular, cevaplar, tahminler), oyuncu adları, oyun dili ve ilişki türü, doğum tarihinden türetilen genel bilgiler ve gerektiğinde cinsiyet gönderilir. Yaş aralığı yalnızca Groq'a gönderilir, DeepSeek'e gönderilmez. Tek kişilik analizde yalnızca oyun içeriği ve dil gönderilir. E-posta adresiniz, hesap kimliğiniz ve doğum tarihinizin kendisi gönderilmez.",
+        "DeepSeek (Hangzhou DeepSeek Artificial Intelligence Co., Ltd.) verileri **Çin Halk Cumhuriyeti**'nde işler ve saklar; kendi koşulları uyarınca bu verileri saklayabilir ve hizmetlerini işletmek ve geliştirmek için kullanabilir. Çin'deki veri koruması Türkiye ve Avrupa Birliği'ndekiyle aynı düzeyde olmayabilir. Yorum açılmazsa oyun verileriniz hiçbir yapay zekâ sağlayıcısına gönderilmez.",
         "Yorum eğlence amaçlıdır ve hata yapabilir. Onayınızı istediğiniz zaman bize yazarak geri çekebilirsiniz.",
       ],
     },
@@ -82,11 +83,12 @@ const tr: LegalDoc = {
               ["RevenueCat", "Uygulama içi satın alma yönetimi"],
               ["Google AdMob", "Mobil uygulamada reklam"],
               ["Sentry", "Hata izleme"],
-              ["Groq", "Yapay zekâ yorumu"],
+              ["DeepSeek", "Yapay zekâ yorumu (Çin)"],
+              ["Groq", "Yapay zekâ yorumu (yedek)"],
             ],
           },
         },
-        "Bu sağlayıcıların bir kısmı Türkiye ve Avrupa Birliği dışında veri işler. Aktarımlar KVKK ve GDPR'ın öngördüğü güvencelerle yapılır.",
+        "Bu sağlayıcıların bir kısmı Türkiye ve Avrupa Birliği dışında veri işler. DeepSeek dışındaki sağlayıcılara yapılan aktarımlar KVKK ve GDPR'ın öngördüğü güvencelerle yapılır. DeepSeek verileri Çin'de işler (yukarıdaki “Yapay zekâ yorumu” bölümüne bakın).",
       ],
     },
     {
@@ -146,7 +148,7 @@ const tr: LegalDoc = {
 
 const en: LegalDoc = {
   title: "Privacy Policy",
-  updated: "Last updated: November 28, 2026",
+  updated: "Last updated: December 1, 2026",
   intro: [
     "Game of Us is a game that helps two people get to know each other better. You can play it on the web (gameofus.app) and in the mobile app. This page explains what data we collect, how we use it and how you can have it deleted.",
     "Data controller: Game of Us · gameofusapp@gmail.com",
@@ -159,7 +161,7 @@ const en: LegalDoc = {
           list: [
             "On the web you play without an account; the mobile app requires signing in with Google or Apple.",
             "The other player sees your answers only after both of you have finished your turn.",
-            "AI commentary is optional and works only with your consent.",
+            "AI commentary is optional and works only with your consent. If it is turned on, game data may be processed in China.",
             "The mobile app may show ads; the web version has none.",
             "We do not sell your data.",
             "We do not ask for your phone number, contacts, precise location, photos or microphone.",
@@ -205,7 +207,8 @@ const en: LegalDoc = {
       title: "AI commentary",
       blocks: [
         "Commentary is optional and is started in the mobile app. In two-player games, both players must consent.",
-        "To write it, we send our AI provider **Groq** the game content (questions, answers, guesses), player names, game language and relationship type, general information derived from birth date (such as age range) and, where needed, gender. For solo analysis only the game content and language are sent. Your email address, account ID and the birth date itself are not sent.",
+        "Our main AI provider for writing it is **DeepSeek**; if DeepSeek does not return a result, our backup provider **Groq** is used. The provider receives the game content (questions, answers, guesses), player names, game language and relationship type, general information derived from birth date and, where needed, gender. Age range is sent only to Groq, not to DeepSeek. For solo analysis only the game content and language are sent. Your email address, account ID and the birth date itself are not sent.",
+        "DeepSeek (Hangzhou DeepSeek Artificial Intelligence Co., Ltd.) processes and stores data in the **People's Republic of China** and, under its own terms, may retain this data and use it to operate and improve its services. Data protection in China may not be at the same level as in Türkiye and the European Union. If commentary is not turned on, your game data is not sent to any AI provider.",
         "The commentary is for fun and can be wrong. You can withdraw your consent at any time by writing to us.",
       ],
     },
@@ -224,11 +227,12 @@ const en: LegalDoc = {
               ["RevenueCat", "In-app purchase management"],
               ["Google AdMob", "Ads in the mobile app"],
               ["Sentry", "Error monitoring"],
-              ["Groq", "AI commentary"],
+              ["DeepSeek", "AI commentary (China)"],
+              ["Groq", "AI commentary (backup)"],
             ],
           },
         },
-        "Some of these providers process data outside Türkiye and the European Union. Transfers are made with the safeguards required by the GDPR and Turkish data protection law (KVKK).",
+        "Some of these providers process data outside Türkiye and the European Union. Transfers to providers other than DeepSeek are made with the safeguards required by the GDPR and Turkish data protection law (KVKK). DeepSeek processes data in China (see “AI commentary” above).",
       ],
     },
     {
@@ -288,7 +292,7 @@ const en: LegalDoc = {
 
 const es: LegalDoc = {
   title: "Política de Privacidad",
-  updated: "Última actualización: 28 de noviembre de 2026",
+  updated: "Última actualización: 1 de diciembre de 2026",
   intro: [
     "Game of Us es un juego para que dos personas se conozcan mejor. Se juega en la web (gameofus.app) y en la aplicación móvil. Esta página explica qué datos recopilamos, cómo los usamos y cómo puedes pedir que se eliminen.",
     "Responsable del tratamiento: Game of Us · gameofusapp@gmail.com",
@@ -301,7 +305,7 @@ const es: LegalDoc = {
           list: [
             "En la web juegas sin cuenta; en la aplicación móvil hay que iniciar sesión con Google o Apple.",
             "La otra persona ve tus respuestas solo cuando ambos habéis terminado vuestro turno.",
-            "El comentario de IA es opcional y solo funciona con tu consentimiento.",
+            "El comentario de IA es opcional y solo funciona con tu consentimiento. Si se activa, los datos de la partida pueden tratarse en China.",
             "La aplicación móvil puede mostrar anuncios; la web no tiene.",
             "No vendemos tus datos.",
             "No pedimos tu número de teléfono, contactos, ubicación precisa, fotos ni micrófono.",
@@ -347,7 +351,8 @@ const es: LegalDoc = {
       title: "Comentario de IA",
       blocks: [
         "El comentario es opcional y se inicia en la aplicación móvil. En las partidas de dos, ambas personas deben dar su consentimiento.",
-        "Para redactarlo enviamos a nuestro proveedor de IA, **Groq**, el contenido del juego (preguntas, respuestas, predicciones), los nombres de jugador, el idioma y el tipo de relación, información general derivada de la fecha de nacimiento (como el rango de edad) y, cuando hace falta, el género. En el análisis individual solo se envían el contenido del juego y el idioma. No se envían tu correo, tu identificador de cuenta ni tu fecha de nacimiento.",
+        "Nuestro proveedor principal de IA para redactarlo es **DeepSeek**; si DeepSeek no devuelve un resultado, usamos nuestro proveedor de respaldo, **Groq**. El proveedor recibe el contenido del juego (preguntas, respuestas, predicciones), los nombres de jugador, el idioma y el tipo de relación, información general derivada de la fecha de nacimiento y, cuando hace falta, el género. El rango de edad solo se envía a Groq, no a DeepSeek. En el análisis individual solo se envían el contenido del juego y el idioma. No se envían tu correo, tu identificador de cuenta ni tu fecha de nacimiento.",
+        "DeepSeek (Hangzhou DeepSeek Artificial Intelligence Co., Ltd.) trata y almacena los datos en la **República Popular China** y, según sus propias condiciones, puede conservarlos y utilizarlos para prestar y mejorar sus servicios. La protección de datos en China puede no tener el mismo nivel que en Turquía y la Unión Europea. Si el comentario no se activa, los datos de tu partida no se envían a ningún proveedor de IA.",
         "El comentario es para divertirse y puede equivocarse. Puedes retirar tu consentimiento en cualquier momento escribiéndonos.",
       ],
     },
@@ -366,11 +371,12 @@ const es: LegalDoc = {
               ["RevenueCat", "Gestión de compras en la aplicación"],
               ["Google AdMob", "Anuncios en la aplicación móvil"],
               ["Sentry", "Seguimiento de errores"],
-              ["Groq", "Comentario de IA"],
+              ["DeepSeek", "Comentario de IA (China)"],
+              ["Groq", "Comentario de IA (respaldo)"],
             ],
           },
         },
-        "Algunos de estos proveedores tratan datos fuera de Turquía y de la Unión Europea. Las transferencias se realizan con las garantías que exigen el RGPD y la ley turca de protección de datos (KVKK).",
+        "Algunos de estos proveedores tratan datos fuera de Turquía y de la Unión Europea. Las transferencias a proveedores distintos de DeepSeek se realizan con las garantías que exigen el RGPD y la ley turca de protección de datos (KVKK). DeepSeek trata los datos en China (véase «Comentario de IA» más arriba).",
       ],
     },
     {

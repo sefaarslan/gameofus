@@ -2,7 +2,7 @@
 // Saf mantık (ağ/DB yok; `scripts/test-ai.mjs` ile test edilir). Veriyi okuyan kısım: `lib/ai/access.ts` → bothPlayersConsented.
 
 /** Web (hesapsız) oyuncunun katılma ekranında verdiği rızanın metin sürümü. Metin değişirse artır. */
-export const WEB_AI_CONSENT_VERSION = "web-ai-v1";
+export const WEB_AI_CONSENT_VERSION = "web-ai-v2";
 
 export interface ConsentParticipant {
   user_id: string | null;
