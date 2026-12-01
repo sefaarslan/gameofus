@@ -7,6 +7,7 @@ import type { GenerateResult } from "./generate.ts";
 import type { CommentaryDigest } from "./digest.ts";
 import type { ModelSpec } from "./config.ts";
 import { hasCapacity, recordUsage } from "./capacity.ts";
+import { checkDeepSeekBalance } from "./balance.ts";
 
 export class AiUnavailableError extends Error {
   /** Denenen her model için kısa neden (kişisel veri içermez; loglanabilir) */
@@ -47,10 +48,14 @@ export async function runWithFallback<R extends { meta: { totalTokens: number } 
     try {
       const result = await generate(spec);
       await recordUsage(spec.provider, result.meta.totalTokens, false);
+      // Beklemeden: bakiye uyarısı yorumu geciktirmez (kendisi hata fırlatmaz)
+      if (spec.provider === "deepseek") void checkDeepSeekBalance();
       return result;
     } catch (err) {
       await recordUsage(spec.provider, 0, true);
-      reasons.push(`${spec.provider}: ${errorKindOf(err)}`);
+      const kind = errorKindOf(err);
+      if (spec.provider === "deepseek") void checkDeepSeekBalance({ empty: kind === "no_balance" });
+      reasons.push(`${spec.provider}: ${kind}`);
     }
   }
   throw new AiUnavailableError(reasons);

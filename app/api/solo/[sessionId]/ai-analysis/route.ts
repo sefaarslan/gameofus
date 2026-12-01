@@ -6,6 +6,7 @@ import { apiError, apiOk } from "@/lib/api";
 import { checkRateLimitWindow } from "@/lib/rate-limit";
 import { authAiUser } from "@/lib/ai/access";
 import { modelSpecs, unavailable } from "@/lib/ai/http";
+import { providerOf } from "@/lib/ai/config";
 import { AiUnavailableError, anyCapacity, runWithFallback } from "@/lib/ai/run";
 import { generateSoloAnalysis } from "@/lib/ai/solo/generate";
 import { UnknownGameTypeError, getSoloAdapter } from "@/lib/ai/solo/registry";
@@ -72,7 +73,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ sess
     status: row.status,
     purchasedByMe: row.purchased_by === user.id,
     gameType: adapter.gameType,
-    ...(row.status === "ready" ? { content: row.content, createdAt: row.created_at } : {}),
+    ...(row.status === "ready" ? { content: row.content, createdAt: row.created_at, provider: providerOf(row.model) } : {}),
   });
 }
 
@@ -108,7 +109,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ses
   await reapStaleSolo(session.id);
   const existing = await currentSoloAnalysis(session.id);
   if (existing?.status === "ready") {
-    return apiOk({ status: "ready", gameType, content: existing.content, applied: false, purchasedByMe: true });
+    return apiOk({ status: "ready", gameType, content: existing.content, provider: providerOf(existing.model), applied: false, purchasedByMe: true });
   }
   if (existing?.status === "generating") return apiOk({ status: "generating", gameType }, 202);
 
@@ -131,7 +132,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ses
   const started = began?.[0];
   if (!started) {
     const other = await currentSoloAnalysis(session.id);
-    if (other?.status === "ready") return apiOk({ status: "ready", gameType, content: other.content, applied: false, purchasedByMe: true });
+    if (other?.status === "ready") return apiOk({ status: "ready", gameType, content: other.content, provider: providerOf(other.model), applied: false, purchasedByMe: true });
     return apiOk({ status: "generating", gameType }, 202);
   }
   const { id: rowId, attempt } = started;
@@ -166,7 +167,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ses
       })
       .eq("id", rowId);
     if (error) throw new Error("db_write_failed");
-    return apiOk({ status: "ready", gameType, content: result.content, balance, applied: true, purchasedByMe: true });
+    return apiOk({ status: "ready", gameType, content: result.content, provider: result.meta.provider, balance, applied: true, purchasedByMe: true });
   } catch (err) {
     const kinds = err instanceof AiUnavailableError ? err.reasons.join(",") : "internal";
     console.error("[ai-solo] analiz üretilemedi", { gameType, attempt, kinds }); // kişisel veri yok

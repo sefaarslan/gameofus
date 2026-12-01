@@ -1,6 +1,6 @@
 // Solo AI analiz oyun alanı: UYDURMA bir Red Flag oturumunu modele gönderir, çıktıyı ve kullanımı gösterir.
 //   node --no-warnings --env-file=.env scripts/ai-solo-playground.mjs [--profile all_green|all_red|all_yellow|mixed|single_red]
-//        [--pack friend-101|romantic-101…] [--lang tr|en|es] [--provider groq|openrouter] [--model <ad>] [--effort low|medium|high]
+//        [--pack friend-101|romantic-101…] [--lang tr|en|es] [--provider groq|openrouter|deepseek] [--model <ad>] [--effort low|medium|high]
 //        [--show-prompt] [--flags GRYGGRYGR]
 // Gerçek kullanıcı verisi KULLANMAZ; veritabanına bağlanmaz.
 import { AiProviderError } from "../lib/ai/provider.ts";
@@ -14,7 +14,7 @@ const args = Object.fromEntries(
   process.argv.slice(2).map((a, i, all) => (a.startsWith("--") ? [a.slice(2), all[i + 1]?.startsWith("--") || all[i + 1] === undefined ? true : all[i + 1]] : null)).filter(Boolean),
 );
 const provider = args.provider ?? "groq";
-const model = args.model ?? (provider === "groq" ? "openai/gpt-oss-120b" : "google/gemma-4-31b-it:free");
+const model = args.model ?? { groq: "openai/gpt-oss-120b", openrouter: "google/gemma-4-31b-it:free", deepseek: "deepseek-flash" }[provider];
 const locale = args.lang ?? "tr";
 
 const adapter = getSoloAdapter("red_flag");

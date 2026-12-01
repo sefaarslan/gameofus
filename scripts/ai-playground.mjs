@@ -1,5 +1,5 @@
 // AI yorum oyun alanı: UYDURMA bir odayı modele gönderir, çıktıyı ve kullanımı gösterir.
-//   node --no-warnings --env-file=.env scripts/ai-playground.mjs [--provider groq|openrouter] [--model <ad>]
+//   node --no-warnings --env-file=.env scripts/ai-playground.mjs [--provider groq|openrouter|deepseek] [--model <ad>]
 //        [--lang tr|en|es] [--type friend|dating|partner] [--seed 1] [--effort low|medium|high]
 //        [--max-tokens 1800] [--show-prompt] [--strict] [--no-signs] [--scenario low|high|random] [--name-a <ad>]  (--no-signs: burçsuz karşılaştırma; --strict: sağlayıcıda şemaya zorla; --name-a: prompt enjeksiyonu denemesi için)
 // Gerçek kullanıcı verisi KULLANMAZ; veritabanına bağlanmaz.
@@ -14,7 +14,7 @@ const args = Object.fromEntries(
 );
 
 const provider = args.provider ?? "groq";
-const DEFAULT_MODEL = { groq: "openai/gpt-oss-120b", openrouter: "google/gemma-4-31b-it:free" };
+const DEFAULT_MODEL = { groq: "openai/gpt-oss-120b", openrouter: "google/gemma-4-31b-it:free", deepseek: "deepseek-flash" };
 const model = args.model ?? DEFAULT_MODEL[provider];
 const lang = args.lang ?? "tr";
 const relationshipType = args.type ?? "friend";

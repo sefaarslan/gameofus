@@ -2,9 +2,11 @@
 import { ageBandFor, buildDigest, PLAN_SECTIONS, planSections } from "../lib/ai/digest.ts";
 import { allParticipantsConsented, WEB_AI_CONSENT_VERSION } from "../lib/ai/consent.ts";
 import { COMMENTARY_JSON_SCHEMA, commentarySchema, isSoftIssue, qualityIssues } from "../lib/ai/schema.ts";
-import { generateCommentary, InvalidCommentaryError } from "../lib/ai/generate.ts";
+import { digestForProvider, generateCommentary, InvalidCommentaryError } from "../lib/ai/generate.ts";
+import { chatWithBackoff } from "../lib/ai/structured.ts";
 import { AiProviderError, chat } from "../lib/ai/provider.ts";
-import { parseSpec } from "../lib/ai/config.ts";
+import { aiConfig, parseSpec, providerOf } from "../lib/ai/config.ts";
+import { checkDeepSeekBalance, resetBalanceState } from "../lib/ai/balance.ts";
 import { zodiacSignFor } from "../lib/ai/zodiac.ts";
 import { isSensitiveTag, themeOf } from "../lib/ai/themes.ts";
 import { itemCount, toneFor } from "../lib/ai/prompt.ts";
@@ -277,6 +279,99 @@ ok(allParticipantsConsented([{ user_id: "u1", ai_consent_at: null }, { user_id: 
 ok(allParticipantsConsented([{ user_id: "u1", ai_consent_at: null }, { user_id: null, ai_consent_at: null }], { u1: T }) === false, "rızasız web misafiri → izin yok (verisi üçüncü tarafa gitmez)");
 ok(allParticipantsConsented([{ user_id: "u1", ai_consent_at: T }, { user_id: "u2", ai_consent_at: T }], { u1: T }) === false, "hesaplı oyuncuda `users` kaydı belirler, katılım satırındaki tarih yetmez");
 ok(allParticipantsConsented([], {}) === false, "katılımcı yoksa izin yok");
+
+// ── DeepSeek istek gövdesi (ağ yok: fetch taklit edilir) ───────────────────
+const realFetch = globalThis.fetch;
+process.env.DEEPSEEK_API_KEY ||= "test-anahtari";
+let sentBodies = [];
+const reply = (content) => new Response(JSON.stringify({ model: "deepseek-flash", choices: [{ message: { content }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } }), { status: 200 });
+globalThis.fetch = async (url, init) => { sentBodies.push({ url, body: JSON.parse(init.body) }); return reply('{"headline":"x"}'); };
+await chat({ provider: "deepseek", model: "deepseek-flash", messages: [{ role: "system", content: "S" }, { role: "user", content: "U" }], maxTokens: 900, temperature: 0.8, reasoningEffort: "high", jsonObject: true, shapeHint: COMMENTARY_JSON_SCHEMA.schema });
+let b = sentBodies[0].body;
+ok(sentBodies[0].url === "https://api.deepseek.com/chat/completions", "deepseek adresi");
+ok(b.thinking?.type === "disabled" && !("reasoning_effort" in b) && !("reasoning" in b), "deepseek: düşünme kipi her istekte kapalı (reasoningEffort verilse bile)");
+ok(b.max_tokens === 900 && !("max_completion_tokens" in b) && b.temperature === 0.8, "deepseek: max_tokens ve temperature");
+ok(b.response_format?.type === "json_object" && /json object in exactly this shape/.test(b.messages[0].content) && b.messages[0].content.includes('"conversationStarters":["..."]') && b.messages[1].content === "U", "deepseek: JSON kipi + biçim örneği sistem mesajında");
+sentBodies = [];
+await chat({ provider: "deepseek", model: "deepseek-flash", messages: [{ role: "user", content: "U" }], jsonSchema: COMMENTARY_JSON_SCHEMA });
+ok(sentBodies[0].body.response_format.type === "json_object", "deepseek: sıkı şema istense de JSON kipine düşer");
+process.env.GROQ_API_KEY ||= "test-anahtari";
+sentBodies = [];
+await chat({ provider: "groq", model: "openai/gpt-oss-120b", messages: [{ role: "system", content: "S" }], reasoningEffort: "low", jsonSchema: COMMENTARY_JSON_SCHEMA, shapeHint: COMMENTARY_JSON_SCHEMA.schema });
+b = sentBodies[0].body;
+ok(!("thinking" in b) && b.reasoning_effort === "low" && b.response_format.type === "json_schema" && b.messages[0].content === "S" && "max_completion_tokens" in b, "groq isteği değişmedi");
+let calls = 0;
+globalThis.fetch = async () => reply(++calls === 1 ? "   " : '{"ok":true}');
+const retried = await chatWithBackoff({ provider: "deepseek", model: "deepseek-flash", messages: [] });
+ok(calls === 2 && retried.text === '{"ok":true}', "boş (yalnızca boşluk) yanıt bir kez yeniden denenir");
+calls = 0;
+globalThis.fetch = async () => { calls++; return reply(""); };
+ok(await rejects(() => chatWithBackoff({ provider: "deepseek", model: "deepseek-flash", messages: [] }), (e) => e instanceof AiProviderError && e.kind === "bad_response") && calls === 2, "hep boşsa ikinci denemeden sonra hata (yedek/iade kararı üst katmanda)");
+// DeepSeek'e yaş gitmez; Groq (yedek) tam özeti alır
+const aged = buildDigest(room({ locale: "es", profileA: { gender: "female", ageBand: "13-17", sign: "Libra" }, profileB: { ageBand: "25-34" } }));
+const sentPayload = async (provider, model) => {
+  let user = "";
+  globalThis.fetch = async (_url, init) => { user ||= JSON.parse(init.body).messages[1].content; return reply('{"headline":"h","summary":"s","strengths":["a"],"blindSpots":["b"],"conversationStarters":["c"]}'); };
+  await generateCommentary(aged, { provider, model, strictSchema: false });
+  return JSON.parse(user);
+};
+const toDeepSeek = await sentPayload("deepseek", "deepseek-flash");
+ok(!/ageBand|13-17|25-34/.test(JSON.stringify(toDeepSeek)), "DeepSeek isteğinde yaş bilgisi YOK");
+ok(toDeepSeek.profiles?.Deniz?.gender === "female" && toDeepSeek.profiles.Deniz.sign === "Libra" && !("Elif" in toDeepSeek.profiles), "DeepSeek: diğer alanlar aynı; yalnızca yaşı olan profil tümden düşer");
+const toGroq = await sentPayload("groq", "openai/gpt-oss-120b");
+ok(toGroq.profiles.Deniz.ageBand === "13-17" && toGroq.profiles.Elif.ageBand === "25-34", "Groq (yedek) isteği değişmedi");
+ok(aged.profiles.Deniz.ageBand === "13-17" && digestForProvider(aged, "groq") === aged, "özet yerinde değiştirilmez (yedeğe tam gider)");
+const onlyAge = buildDigest(room({ profileA: { ageBand: "18-24" }, profileB: {} }));
+ok(digestForProvider(onlyAge, "deepseek").profiles === undefined, "yalnızca yaş varsa profil hiç gönderilmez");
+globalThis.fetch = realFetch;
+const ds = parseSpec("deepseek:deepseek-flash", "primary");
+ok(ds.provider === "deepseek" && ds.model === "deepseek-flash" && !ds.strictSchema && ds.reasoningEffort === undefined && ds.dailyRequestLimit === Infinity, "deepseek yapılandırması: sıkı şema yok, düşünme yok, günlük yumuşak sınır yok");
+
+// ── Yedek, sağlayıcı adı ve bakiye uyarısı ─────────────────────────────────
+const envBefore = { p: process.env.AI_PRIMARY, f: process.env.AI_FALLBACK };
+delete process.env.AI_FALLBACK;
+process.env.AI_PRIMARY = "deepseek:deepseek-flash";
+ok(aiConfig().primary.provider === "deepseek" && aiConfig().fallback?.provider === "groq" && aiConfig().fallback?.strictSchema, "ana model DeepSeek: AI_FALLBACK yazılmasa da yedek Groq");
+process.env.AI_FALLBACK = "";
+ok(aiConfig().fallback?.provider === "groq", "boş AI_FALLBACK de Groq yedeğine düşer");
+delete process.env.AI_PRIMARY; delete process.env.AI_FALLBACK;
+ok(aiConfig().primary.provider === "groq" && aiConfig().fallback === null, "ayar yoksa davranış değişmez: yalnızca Groq");
+if (envBefore.p !== undefined) process.env.AI_PRIMARY = envBefore.p;
+if (envBefore.f !== undefined) process.env.AI_FALLBACK = envBefore.f;
+ok(providerOf("deepseek:deepseek-flash") === "deepseek" && providerOf("groq:openai/gpt-oss-120b") === "groq" && providerOf(null) === null && providerOf("x:y") === null, "kayıttan sağlayıcı adı");
+globalThis.fetch = async () => new Response('{"error":{}}', { status: 402 });
+ok(await rejects(() => chat({ provider: "deepseek", model: "deepseek-flash", messages: [] }), (e) => e.kind === "no_balance"), "402 → no_balance (yedek modele geçilir)");
+
+process.env.DEEPSEEK_LOW_BALANCE_USD = "1";
+process.env.AI_ALERT_WEBHOOK_URL = "https://ornek.invalid/kanca";
+let balanceValue = "5.00", available = true, hooks = [], reads = 0;
+globalThis.fetch = async (url, init) => {
+  if (String(url).includes("/user/balance")) { reads++; return new Response(JSON.stringify({ is_available: available, balance_infos: [{ currency: "USD", total_balance: balanceValue }] }), { status: 200 }); }
+  hooks.push(JSON.parse(init.body)); return new Response("ok", { status: 200 });
+};
+const warn = console.warn; console.warn = () => {};
+resetBalanceState();
+const MIN = 60_000, HOUR = 3_600_000;
+ok((await checkDeepSeekBalance({ now: 0 })) === "ok" && hooks.length === 0, "bakiye yeterli: uyarı yok");
+balanceValue = "0.80";
+ok((await checkDeepSeekBalance({ now: 5 * MIN })) === "skipped" && reads === 1, "10 dakika dolmadan yeniden sorgulanmaz");
+ok((await checkDeepSeekBalance({ now: 11 * MIN })) === "low" && hooks.length === 1 && /0\.80 USD/.test(hooks[0].text) && hooks[0].content === hooks[0].text, "1 $ altı: uyarı (Slack/Telegram 'text', Discord 'content')");
+await checkDeepSeekBalance({ now: 30 * MIN });
+ok(hooks.length === 1, "aynı uyarı 12 saat içinde yinelenmez");
+await checkDeepSeekBalance({ now: 13 * HOUR });
+ok(hooks.length === 2, "12 saat sonra hâlâ düşükse yeniden uyarır");
+ok((await checkDeepSeekBalance({ empty: true, now: 13 * HOUR + MIN })) === "empty" && hooks.length === 3 && /bitti/.test(hooks[2].text), "402 alınınca beklemeden 'bitti' uyarısı");
+balanceValue = "10.00";
+await checkDeepSeekBalance({ now: 14 * HOUR });
+balanceValue = "0.50";
+await checkDeepSeekBalance({ now: 15 * HOUR });
+ok(hooks.length === 4, "yükleme sonrası yeni düşüşte hemen uyarır");
+balanceValue = "0.00"; available = false;
+ok((await checkDeepSeekBalance({ now: 28 * HOUR })) === "empty", "sağlayıcı 'kullanılamaz' derse bitti sayılır");
+globalThis.fetch = async () => { throw new Error("ağ yok"); };
+ok((await checkDeepSeekBalance({ now: 40 * HOUR })) === "unknown", "bakiye sorgusu hata fırlatmaz");
+console.warn = warn; delete process.env.AI_ALERT_WEBHOOK_URL;
+globalThis.fetch = realFetch;
 
 // ── Yapılandırma ───────────────────────────────────────────────────────────
 const s = parseSpec("groq:openai/gpt-oss-120b", "primary");

@@ -80,6 +80,8 @@ export async function chatWithBackoff(options: ChatOptions): Promise<ChatResult>
       // İlk çağrı normal zaman aşımıyla; bekleme sonrası denemeler kısaltılmış zaman aşımıyla (toplam süre bütçesi için)
       return await chat(call === 0 ? options : { ...options, timeoutMs: Math.min(options.timeoutMs ?? RETRY_TIMEOUT_MS, RETRY_TIMEOUT_MS) });
     } catch (err) {
+      // Boş/bozuk sağlayıcı yanıtı genelde geçicidir: ilk çağrıda bir kez hemen yeniden denenir
+      if (call === 0 && err instanceof AiProviderError && err.kind === "bad_response") continue;
       const wait = err instanceof AiProviderError && err.kind === "rate_limited" ? err.retryAfterMs : undefined;
       // En fazla iki bekleme, toplam bekleme bütçesi aşılırsa hata üst katmana (yedek model / iade) bırakılır
       if (wait === undefined || call >= 2 || waited + wait + 250 > MAX_RATE_LIMIT_WAIT_MS) throw err;
@@ -119,7 +121,7 @@ export async function generateStructured<T>(spec: StructuredSpec<T>, options: Ge
       timeoutMs: options.timeoutMs ?? 20_000,
       dataCollection: options.dataCollection,
       ...(spec.fakeValid !== undefined ? { fakeValid: spec.fakeValid } : {}),
-      ...(options.strictSchema ? { jsonSchema: spec.jsonSchema } : { jsonObject: true }),
+      ...(options.strictSchema ? { jsonSchema: spec.jsonSchema } : { jsonObject: true, shapeHint: spec.jsonSchema.schema }),
     });
     totals.latencyMs += res.latencyMs;
     totals.promptTokens += res.usage.promptTokens;

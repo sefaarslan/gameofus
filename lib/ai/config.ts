@@ -1,6 +1,8 @@
 // Hangi sağlayıcı/model kullanılır? Kodda değil ortam değişkeninde:
 //   AI_PRIMARY=groq:openai/gpt-oss-120b            (varsayılan)
 //   AI_FALLBACK=openrouter:google/gemini-2.5-flash-lite   (isteğe bağlı yedek; yoksa yedek yok)
+//   deepseek:deepseek-flash   (ön ödemeli; düşünme kipi provider.ts içinde her zaman kapalı. Gerçek veri göndermeden önce gizlilik
+//   politikası ve rıza metni güncellenmeli)
 // Biçim: "<sağlayıcı>:<model>". Model değiştirmek = bu iki değişkeni güncellemek (yeniden dağıtım gerekir).
 
 import type { ChatOptions, ProviderName } from "./provider.ts";
@@ -16,7 +18,7 @@ export interface ModelSpec {
   dailyRequestLimit: number;
 }
 
-const PROVIDERS: ProviderName[] = ["groq", "openrouter", "fake"];
+const PROVIDERS: ProviderName[] = ["groq", "openrouter", "deepseek", "fake"];
 
 export function parseSpec(value: string | undefined, role: "primary" | "fallback"): ModelSpec | null {
   if (!value || !value.trim()) return null;
@@ -39,7 +41,17 @@ export function parseSpec(value: string | undefined, role: "primary" | "fallback
   };
 }
 
+const GROQ_DEFAULT = "groq:openai/gpt-oss-120b";
+
 export function aiConfig(): { primary: ModelSpec; fallback: ModelSpec | null } {
-  const primary = parseSpec(process.env.AI_PRIMARY ?? "groq:openai/gpt-oss-120b", "primary");
-  return { primary: primary!, fallback: parseSpec(process.env.AI_FALLBACK, "fallback") };
+  const primary = parseSpec(process.env.AI_PRIMARY || GROQ_DEFAULT, "primary")!;
+  // Ana model DeepSeek ise (ön ödemeli: bakiye bitebilir) `AI_FALLBACK` tanımlanmamış olsa da yedek Groq'tur.
+  const fallback = process.env.AI_FALLBACK || (primary.provider === "deepseek" ? GROQ_DEFAULT : undefined);
+  return { primary, fallback: parseSpec(fallback, "fallback") };
+}
+
+/** Kayıttaki "sağlayıcı:model" değerinden sağlayıcı adı (istemci ekranda küçükçe gösterir); bilinmiyorsa null. */
+export function providerOf(model: string | null | undefined): ProviderName | null {
+  const name = model?.split(":")[0] as ProviderName | undefined;
+  return name && PROVIDERS.includes(name) ? name : null;
 }

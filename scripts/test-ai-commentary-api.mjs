@@ -115,11 +115,12 @@ try {
   await setCoins(A, 1000);
   r = await P(code2, A, "fake:ok");
   ok(r.status === 200 && r.json?.status === "ready" && r.json.applied === true && r.json.balance === 750, "başarılı satın alma: 200 ready, applied:true, bakiye 850");
+  ok(r.json?.provider === "fake", "yanıtta üreten sağlayıcı (provider) var");
   ok(r.json?.content?.strengths?.length >= 1 && r.json.content.strengths.length <= 3 && !!r.json.content.headline, "içerik şemaya uygun (headline + 1-3 strengths…)");
   ok((await coins(A)) === 750, "coin −250 düşüldü");
   const bBefore = await coins(B);
   r = await G(code2, B);
-  ok(r.status === 200 && r.json?.status === "ready" && r.json.purchasedByMe === false && !!r.json.content, "partner GET: ücretsiz okur, purchasedByMe:false");
+  ok(r.status === 200 && r.json?.status === "ready" && r.json.purchasedByMe === false && !!r.json.content && r.json.provider === "fake", "partner GET: ücretsiz okur, purchasedByMe:false, provider");
   r = await P(code2, B, "fake:ok");
   ok(r.status === 200 && r.json?.applied === false && (await coins(B)) === bBefore, "partner POST: applied:false, coin düşmez");
   r = await call("GET", "/api/users/ai-reports", { jwt: A.jwt });

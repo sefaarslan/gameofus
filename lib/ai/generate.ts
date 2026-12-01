@@ -4,6 +4,7 @@
 import { buildMessages, itemCount, PROMPT_VERSION } from "./prompt.ts";
 import { PLAN_SECTIONS } from "./digest.ts";
 import type { CommentaryDigest } from "./digest.ts";
+import type { ProviderName } from "./provider.ts";
 import { COMMENTARY_JSON_SCHEMA, commentarySchema, isSoftIssue, qualityIssues } from "./schema.ts";
 import type { Commentary } from "./schema.ts";
 import { InvalidCommentaryError, generateStructured, parseJson } from "./structured.ts";
@@ -36,10 +37,20 @@ function validate(text: string, digest: CommentaryDigest): Validation<Commentary
   return issues.length ? { ok: false, issues, content: parsed.data } : { ok: true, content: parsed.data };
 }
 
+/**
+ * Sağlayıcıya göre modele gidecek özet. DeepSeek'e YAŞ BİLGİSİ GÖNDERİLMEZ (ürün kararı, 2026-12-01); diğer alanlar aynıdır.
+ * Her çağrıda sağlayıcıya göre uygulanır: yedeğe (Groq) geçilirse yedek tam özeti alır.
+ */
+export function digestForProvider(digest: CommentaryDigest, provider: ProviderName): CommentaryDigest {
+  if (provider !== "deepseek" || !digest.profiles) return digest;
+  const entries = Object.entries(digest.profiles).flatMap(([name, { ageBand: _omitted, ...rest }]) => (Object.keys(rest).length ? [[name, rest] as const] : []));
+  return { ...digest, profiles: entries.length ? Object.fromEntries(entries) : undefined };
+}
+
 export async function generateCommentary(digest: CommentaryDigest, options: GenerateOptions): Promise<GenerateResult> {
   return generateStructured<Commentary>(
     {
-      messages: buildMessages(digest),
+      messages: buildMessages(digestForProvider(digest, options.provider)),
       jsonSchema: COMMENTARY_JSON_SCHEMA,
       validate: (text) => validate(text, digest),
       promptVersion: PROMPT_VERSION,

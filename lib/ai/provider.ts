@@ -1,12 +1,12 @@
 // Sağlayıcıdan bağımsız LLM çağrısı.
 //
-// Groq ve OpenRouter aynı "OpenAI uyumlu" sohbet API'sini (POST /chat/completions) konuşur;
-// yalnızca adres, anahtar ve model adı değişir. Yeni bir sağlayıcı eklemek = PROVIDERS'a bir satır.
+// Groq, OpenRouter ve DeepSeek aynı "OpenAI uyumlu" sohbet API'sini (POST /chat/completions) konuşur;
+// adres, anahtar ve model adı değişir; sağlayıcıya özgü küçük farklar chat() içindedir. Yeni sağlayıcı = PROVIDERS'a bir satır.
 // (Node'un tür soyma özelliği ile doğrudan çalışsın diye göreli içe aktarma + .ts uzantısı kullanılır.)
 
 import { fakeChat } from "./fake-provider.ts";
 
-export type ProviderName = "groq" | "openrouter" | "fake";
+export type ProviderName = "groq" | "openrouter" | "deepseek" | "fake";
 
 export interface ChatMessage {
   role: "system" | "user" | "assistant";
@@ -26,6 +26,8 @@ export interface ChatOptions {
   jsonObject?: boolean;
   /** Yanıtı bu JSON şemasına uydurmaya zorla (strict; destekleyen modellerde). Doğrulama yine ayrıca yapılmalıdır. */
   jsonSchema?: { name: string; schema: unknown };
+  /** Sıkı şema desteklemeyen sağlayıcıda (DeepSeek) istenen JSON biçiminin örneği bu şemadan üretilip talimata eklenir. */
+  shapeHint?: unknown;
   timeoutMs?: number;
   /** Yalnızca test sağlayıcısı (`fake`): bu özelliğin GEÇERLİ örnek çıktısı; gerçek sağlayıcılar yok sayar. */
   fakeValid?: unknown;
@@ -55,7 +57,7 @@ export interface ChatResult {
   };
 }
 
-export type AiErrorKind = "rate_limited" | "timeout" | "auth" | "bad_response" | "upstream" | "not_configured";
+export type AiErrorKind = "rate_limited" | "timeout" | "auth" | "no_balance" | "bad_response" | "upstream" | "not_configured";
 
 export class AiProviderError extends Error {
   kind: AiErrorKind;
@@ -73,7 +75,16 @@ export class AiProviderError extends Error {
 const PROVIDERS: Record<Exclude<ProviderName, "fake">, { baseUrl: string; keyEnv: string }> = {
   groq: { baseUrl: "https://api.groq.com/openai/v1", keyEnv: "GROQ_API_KEY" },
   openrouter: { baseUrl: "https://openrouter.ai/api/v1", keyEnv: "OPENROUTER_API_KEY" },
+  deepseek: { baseUrl: "https://api.deepseek.com", keyEnv: "DEEPSEEK_API_KEY" },
 };
+
+/** JSON şemasından kısa bir biçim örneği: {"headline": "...", "strengths": ["..."]} (DeepSeek JSON kipi örnek ister). */
+function jsonShape(schema: unknown): string {
+  const props = (schema as { properties?: Record<string, { type?: string }> } | undefined)?.properties;
+  if (!props) return "";
+  const example = Object.fromEntries(Object.entries(props).map(([key, v]) => [key, v.type === "array" ? ["..."] : "..."]));
+  return `\n\nReturn a json object in exactly this shape (replace "..." with your text, add list items as instructed):\n${JSON.stringify(example)}`;
+}
 
 /** "1m26.4s", "2.114s", "350ms" biçimli süreyi milisaniyeye çevirir. */
 function parseDurationMs(value: string | null): number | undefined {
@@ -101,18 +112,26 @@ export async function chat(options: ChatOptions): Promise<ChatResult> {
   const apiKey = process.env[cfg.keyEnv];
   if (!apiKey) throw new AiProviderError("not_configured", `${cfg.keyEnv} tanımlı değil.`);
 
+  const deepseek = options.provider === "deepseek";
   const body: Record<string, unknown> = {
     model: options.model,
     messages: options.messages,
-    max_completion_tokens: options.maxTokens ?? 1500,
+    [deepseek ? "max_tokens" : "max_completion_tokens"]: options.maxTokens ?? 1500,
   };
+  // DeepSeek'te düşünme kipi VARSAYILAN AÇIKTIR (maliyet ve süre artar, temperature etkisiz kalır): her istekte kapatılır.
+  if (deepseek) body.thinking = { type: "disabled" };
   if (options.temperature !== undefined) body.temperature = options.temperature;
-  if (options.jsonSchema) {
+  if (deepseek && (options.jsonSchema || options.jsonObject)) {
+    // Sıkı şema yok: yalnızca JSON kipi + biçim örneği (doğrulama yine bizde)
+    body.response_format = { type: "json_object" };
+    const hint = jsonShape(options.shapeHint ?? options.jsonSchema?.schema);
+    if (hint) body.messages = options.messages.map((m, i) => (i === 0 && m.role === "system" ? { ...m, content: m.content + hint } : m));
+  } else if (options.jsonSchema) {
     body.response_format = { type: "json_schema", json_schema: { name: options.jsonSchema.name, strict: true, schema: options.jsonSchema.schema } };
   } else if (options.jsonObject) {
     body.response_format = { type: "json_object" };
   }
-  if (options.reasoningEffort) {
+  if (options.reasoningEffort && !deepseek) {
     // Groq: reasoning_effort, OpenRouter: reasoning.effort
     if (options.provider === "groq") body.reasoning_effort = options.reasoningEffort;
     else body.reasoning = { effort: options.reasoningEffort };
@@ -147,6 +166,9 @@ export async function chat(options: ChatOptions): Promise<ChatResult> {
     if (res.status === 429) {
       throw new AiProviderError("rate_limited", `Hız sınırı (429): ${detail}`, { status: 429, retryAfterMs });
     }
+    if (res.status === 402) {
+      throw new AiProviderError("no_balance", `Bakiye yetersiz (402): ${detail}`, { status: 402 });
+    }
     if (res.status === 401 || res.status === 403) {
       throw new AiProviderError("auth", `Yetkilendirme hatası (${res.status}): ${detail}`, { status: res.status });
     }
@@ -171,7 +193,8 @@ export async function chat(options: ChatOptions): Promise<ChatResult> {
 
   const choice = data.choices?.[0];
   const text = choice?.message?.content;
-  if (typeof text !== "string" || text.length === 0) {
+  if (typeof text !== "string" || !text.trim()) {
+    // DeepSeek JSON kipi, JSON üretemezse yalnızca boşluk döndürebilir: boş yanıt sayılır (bir kez yeniden denenir)
     throw new AiProviderError("bad_response", "Sağlayıcı boş yanıt döndürdü.");
   }
 

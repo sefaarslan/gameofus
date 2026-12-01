@@ -546,7 +546,8 @@ JWT → `401 UNAUTHORIZED`; geçerli JWT ama bu odanın katılımcısı değil, 
 
 - `POST /api/users/ai-consent` `{ "version": "<rıza metni sürümü>" }` (1-32 karakter: harf, rakam, `.` `_` `-`) → `{ ok: true }`.
   Sunucu sürümü yalnızca saklar (`users.ai_consent_at/version`); metin mobilde. Rıza yoksa POST `403 AI_CONSENT_REQUIRED`.
-- `GET /api/rooms/[roomCode]/ai-commentary` → 200 `{ status: "none"|"generating"|"ready"|"failed", purchasedByMe, content?, createdAt?, playersConsented? }`.
+- `GET /api/rooms/[roomCode]/ai-commentary` → 200 `{ status: "none"|"generating"|"ready"|"failed", purchasedByMe, content?, createdAt?, provider?, playersConsented? }`.
+  **`provider`** (yalnızca `ready`; GET ve POST): yorumu üreten sağlayıcı `"deepseek" | "groq" | "openrouter"` ya da `null`. İstemci ekranda küçük bir etiketle gösterir; bilinmeyen değeri göstermez.
   `playersConsented` yalnızca `none` iken gelir: odadaki **her** oyuncunun AI rızası var mı (hesaplıda `users.ai_consent_at`, web misafirinde `participants.ai_consent_at`).
   `false` ise POST `403 AI_PARTNER_CONSENT_REQUIRED` döner; mobil "250 coinle aç" yerine "diğer oyuncu izin vermedi" gösterebilir.
   Odanın her katılımcısına ücretsiz (satın alan da, partner de). `none` hata değildir. `content` yalnızca `ready`. Süresi dolmuş oda da
@@ -594,7 +595,7 @@ bileşenler DEĞİŞMEZ. Kod: `lib/ai/solo/` (`types`, `registry`, `red-flag`, `
 Oturum yok, başkasının oturumu ya da anonim web oturumu (`user_id` boş) → hepsi AYNI `404 SESSION_NOT_FOUND` (varlık sızmaz). Oyun türü kayıtlı değilse
 `400 INVALID_PAYLOAD` (500 değil).
 
-- `GET /api/solo/{sessionId}/ai-analysis` → 200 `{ status: "none"|"generating"|"ready"|"failed", purchasedByMe, gameType, content?, createdAt? }`.
+- `GET /api/solo/{sessionId}/ai-analysis` → 200 `{ status: "none"|"generating"|"ready"|"failed", purchasedByMe, gameType, content?, createdAt?, provider? }` (`provider`: oda yorumuyla aynı; `ready` olan GET ve POST yanıtlarında).
   `none` hata değildir. `content` yalnızca `ready`. Takılmış (2 dk) `generating` kayıtlar okuma sırasında `failed` sayılır ve iade edilir.
 - `POST /api/solo/{sessionId}/ai-analysis` (gövde yok), sıra: kimlik → hız sınırı (kullanıcı başına dakikada 5, günde 20; `429 RATE_LIMITED`) → oturum sahipliği
   → rıza (`403 AI_CONSENT_REQUIRED`; aynı `ai-v1`) → oturum tamamlanmamışsa `409 RESULT_NOT_READY` → zaten `ready` ise `200 { status:"ready", gameType, content,

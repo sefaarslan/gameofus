@@ -116,7 +116,7 @@ try {
   r = await P(s1.id, A, "fake:ok");
   ok(r.status === 200 && r.json?.applied === false && r.json.status === "ready" && stable(r.json.content) === stable(content) && (await coins(A)) === 750, "ikinci POST: coin düşmez, aynı içerik (applied:false)");
   r = await G(s1.id, A);
-  ok(r.status === 200 && r.json?.status === "ready" && r.json.purchasedByMe === true && !!r.json.content && !!r.json.createdAt, "GET: ready + içerik + createdAt");
+  ok(r.status === 200 && r.json?.status === "ready" && r.json.purchasedByMe === true && !!r.json.content && !!r.json.createdAt && r.json.provider === "fake", "GET: ready + içerik + createdAt + provider");
 
   // ── Liste ve geçmiş ─────────────────────────────────────────────────────────
   r = await call("GET", "/api/users/solo-history", { jwt: A.jwt });

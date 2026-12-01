@@ -7,6 +7,7 @@ import { normalizeRoomCode } from "@/lib/room-code-utils";
 import { checkRateLimitWindow } from "@/lib/rate-limit";
 import { authAiUser, bothPlayersConsented, resolveAiParticipant } from "@/lib/ai/access";
 import { modelSpecs, unavailable } from "@/lib/ai/http";
+import { providerOf } from "@/lib/ai/config";
 import { buildDigest } from "@/lib/ai/digest";
 import { coinRef, currentCommentary, reapStale, refundIfCharged } from "@/lib/ai/commentary-store";
 import { loadRawRoom } from "@/lib/ai/room-data";
@@ -42,7 +43,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ room
   return apiOk({
     status: row.status,
     purchasedByMe: row.purchased_by === user.id,
-    ...(row.status === "ready" ? { content: row.content, createdAt: row.created_at } : {}),
+    ...(row.status === "ready" ? { content: row.content, createdAt: row.created_at, provider: providerOf(row.model) } : {}),
   });
 }
 
@@ -79,7 +80,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ roo
   await reapStale(room.id, roomCode);
   const existing = await currentCommentary(room.id);
   if (existing?.status === "ready") {
-    return apiOk({ status: "ready", content: existing.content, applied: false, purchasedByMe: existing.purchased_by === user.id });
+    return apiOk({ status: "ready", content: existing.content, provider: providerOf(existing.model), applied: false, purchasedByMe: existing.purchased_by === user.id });
   }
   if (existing?.status === "generating") return apiOk({ status: "generating" }, 202);
 
@@ -107,7 +108,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ roo
   if (!started) {
     const other = await currentCommentary(room.id);
     if (other?.status === "ready") {
-      return apiOk({ status: "ready", content: other.content, applied: false, purchasedByMe: other.purchased_by === user.id });
+      return apiOk({ status: "ready", content: other.content, provider: providerOf(other.model), applied: false, purchasedByMe: other.purchased_by === user.id });
     }
     return apiOk({ status: "generating" }, 202);
   }
@@ -146,7 +147,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ roo
       })
       .eq("id", rowId);
     if (error) throw new Error("db_write_failed");
-    return apiOk({ status: "ready", content: result.content, balance, applied: true, purchasedByMe: true });
+    return apiOk({ status: "ready", content: result.content, provider: result.meta.provider, balance, applied: true, purchasedByMe: true });
   } catch (err) {
     const kinds = err instanceof AiUnavailableError ? err.reasons.join(",") : "internal";
     console.error("[ai] yorum üretilemedi", { attempt, kinds }); // kişisel veri yok

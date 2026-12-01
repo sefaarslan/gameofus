@@ -7,7 +7,7 @@ import type { ProviderName } from "./provider.ts";
 
 const utcDay = () => new Date().toISOString().slice(0, 10);
 
-const KEY_ENV: Partial<Record<ProviderName, string>> = { groq: "GROQ_API_KEY", openrouter: "OPENROUTER_API_KEY" };
+const KEY_ENV: Partial<Record<ProviderName, string>> = { groq: "GROQ_API_KEY", openrouter: "OPENROUTER_API_KEY", deepseek: "DEEPSEEK_API_KEY" };
 
 /** Sağlayıcının anahtarı tanımlı ve bugünkü istek sayısı yumuşak sınırın altında mı? */
 export async function hasCapacity(spec: ModelSpec): Promise<boolean> {
