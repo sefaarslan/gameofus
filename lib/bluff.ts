@@ -1,5 +1,8 @@
-// Blöf modu: saf kurallar (yalan doğrulama, blöf avı puanı, unvanlar). Veritabanı/ağ yok; birim testi `scripts/test-bluff.mjs`.
-// Sunucu tek doğruluk kaynağıdır: puan ve unvanlar yalnızca burada, sunucuda hesaplanır.
+// Blöf modu: saf kurallar (yalan seçimi, blöf avı puanı). Veritabanı/ağ yok; birim testi `scripts/test-bluff.mjs`.
+// Sunucu tek doğruluk kaynağıdır: puan yalnızca burada, sunucuda hesaplanır.
+//
+// Akış: (1) her soruya doğru cevap → (2) cevaplardan SABİT sayıda tanesi ters çevrilir (yalan) → (3) iki taraf bitince
+// her oyuncu karşısındakinin gösterdiği cevaplardan aynı sayıda tanesini "yalan" diye işaretler (blöf avı).
 
 import { BLUFF_CONFIG } from "./bluff-config.ts";
 
@@ -9,9 +12,6 @@ export type Choice = (typeof CHOICES)[number];
 
 export const BLUFF_CALLS = ["believe", "bluff"] as const;
 export type BluffCall = (typeof BLUFF_CALLS)[number];
-
-export const BLUFF_TITLES = ["lie_detector", "poker_face", "too_skeptical", "pure_heart"] as const;
-export type BluffTitle = (typeof BLUFF_TITLES)[number];
 
 export const isBluffCall = (v: unknown): v is BluffCall => typeof v === "string" && (BLUFF_CALLS as readonly string[]).includes(v);
 
@@ -30,14 +30,25 @@ export function lieFor(answerValue: unknown): { value: Choice } | null {
   return truth ? { value: oppositeChoice(truth) } : null;
 }
 
-/** Bir sette kullanılabilecek Yalan Kartı sayısı (blöf avındaki "Blöf!" hakkı da budur; en az 1 kullanılır). */
-export const lieCardsFor = (questionCount: number): number =>
-  BLUFF_CONFIG.lieCards[questionCount] ?? Math.max(BLUFF_CONFIG.minLies, Math.floor(questionCount * 0.3));
+/** Bir sette söylenen (ve avda aranan) yalan sayısı. */
+export const lieCountFor = (questionCount: number): number =>
+  BLUFF_CONFIG.lies[questionCount] ?? Math.max(1, Math.floor(questionCount * 0.3));
+
+/**
+ * İstemciden gelen soru seçimi (yalanlar ya da av şüphelileri): tam `count` adet, tekrarsız ve `allowed` içinden olmalı.
+ * Geçerliyse seçilen kimlik kümesi, değilse null.
+ */
+export function pickExactly(list: unknown, count: number, allowed: string[]): Set<string> | null {
+  if (!Array.isArray(list) || list.length !== count) return null;
+  const ids = new Set(list.filter((id): id is string => typeof id === "string" && allowed.includes(id)));
+  return ids.size === count ? ids : null;
+}
 
 /** Karşı tarafın gördüğü değer: yalan varsa o, yoksa gerçek cevap. */
 export const shownChoice = (answerValue: unknown, shownValue: unknown): Choice | null => readChoice(shownValue ?? answerValue);
 
-export const countLies = (answers: Array<{ shownValue: unknown }>): number => answers.filter((a) => a.shownValue != null).length;
+/** Av kararının anlamı: "yalan" demek gerçeğin gösterilenin tersi, "inanmak" gösterilenin kendisi olduğunu tahmin etmektir. */
+export const impliedTruth = (shown: Choice, call: BluffCall): Choice => (call === "bluff" ? oppositeChoice(shown) : shown);
 
 /** Bir oyuncunun bir cevap için verdiği karar: `isLie` cevabın yalan olup olmadığı, `call` kararı. */
 export interface CalledAnswer {
@@ -49,7 +60,7 @@ export interface CallStats {
   /** Av puanı: yakalanan yalan / karşı tarafın toplam yalanı */
   liesCaught: number;
   liesTotal: number;
-  /** "Blöf" denen doğru cevap sayısı */
+  /** "Yalan" denen doğru cevap sayısı */
   doubtedTruths: number;
 }
 
@@ -61,28 +72,6 @@ export function callStats(calls: CalledAnswer[]): CallStats {
   };
 }
 
-/** Kandırma puanı: karşı tarafın İNANDIĞI yalan sayısı. */
+/** Kandırma: karşı tarafın İNANDIĞI yalan sayısı. */
 export const fooledCount = (partnerCallsOnMe: CalledAnswer[]): number =>
   partnerCallsOnMe.filter((c) => c.isLie && c.call === "believe").length;
-
-/**
- * Bir oyuncunun unvanları (birden fazla olabilir, `BLUFF_TITLES` sırasıyla).
- * `myCalls`: oyuncunun karşı tarafın cevaplarına verdiği kararlar. `callsOnMe`: karşı tarafın bu oyuncunun cevaplarına verdiği
- * kararlar; henüz verilmediyse `null` (o zaman "Poker Face" belirlenemez ve eklenmez).
- */
-export function titlesFor(myCalls: CalledAnswer[] | null, callsOnMe: CalledAnswer[] | null): BluffTitle[] {
-  const rules = BLUFF_CONFIG.titles;
-  const earned = new Set<BluffTitle>();
-  if (myCalls && myCalls.length > 0) {
-    const s = callStats(myCalls);
-    if (s.liesTotal >= rules.lieDetectorMinLies && s.liesCaught === s.liesTotal) earned.add("lie_detector");
-    const skeptical = s.doubtedTruths >= rules.skepticalMinDoubtedTruths;
-    if (skeptical) earned.add("too_skeptical");
-    if (!skeptical && s.liesTotal >= rules.pureHeartMinLies && s.liesCaught === 0) earned.add("pure_heart");
-  }
-  if (callsOnMe) {
-    const s = callStats(callsOnMe);
-    if (s.liesTotal >= rules.pokerFaceMinLies && s.liesCaught === 0) earned.add("poker_face");
-  }
-  return BLUFF_TITLES.filter((t) => earned.has(t));
-}

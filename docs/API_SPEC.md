@@ -228,9 +228,9 @@ Tek soruda cevap **ve** tahmini **tek istekte** kaydeder (kilitler).
 `answerValue` / `predictedValue` biçimi moda göre: `{value}` · `{option_id}` · `{order:[…]}`.
 `confidenceLevel` **kaldırıldı** (2026-11-28): gönderilse de yok sayılır; sonuç yanıtında da bu alan yoktur.
 
-**Blöf modu:** cevap ve tahmin yalnızca `yes` | `no` (aksi `400 INVALID_PAYLOAD`). İsteğe bağlı `"isLie": true` Yalan Kartı'dır: karşı tarafa
-cevabın **tersi** gösterilir (sunucu hesaplar; `answerValue` her zaman gerçektir). Kart kalmadıysa `400 LIE_LIMIT` ve **hiçbir şey yazılmaz**
-(aynı soru kartsız gönderilebilir). Diğer modlarda `isLie` yok sayılır.
+**Blöf modu:** gövde yalnızca `{ questionId, answerValue }` (+ kimlik); cevap `yes` | `no` (aksi `400 INVALID_PAYLOAD`). **Tahmin yoktur ve
+tahmin satırı yazılmaz** (karşı tarafı okuma blöf avında yapılır); yalanlar tüm sorular bitince `complete` ile seçilir. Eski istemcilerin
+gönderdiği `predictedValue` / `isLie` yok sayılır; `LIE_LIMIT` artık yoktur. Diğer modlarda `predictedValue` zorunludur.
 
 **Kimlik:** katılımcı token'ı (`Authorization: Bearer <token>` ya da gövdede `participantToken`) **ya da (mobil) giriş yapmış kullanıcının
 Supabase JWT'si**: token yoksa `participants.user_id` JWT kullanıcısıyla eşleşen katılımcı o oyuncudur (başka cihazdan/yeniden kurulumdan sonra
@@ -256,8 +256,10 @@ yok sayar ve kilitleyince doğrudan sonraki soruya geçer (ara kart yok). Yanıt
 
 ## 8. `POST /api/rooms/[roomCode]/complete`
 
-**Blöf modu:** tüm sorular cevaplanmış olmalı (`400 INVALID_PAYLOAD`) ve sette **en az 1 yalan** bulunmalı. Yoksa gövdede
-`"lieQuestionId": "uuid"` verilebilir (o cevap ters gösterilir); o da yoksa `400 LIE_REQUIRED` (oyuncu tamamlanmış sayılmaz).
+**Blöf modu:** tüm sorular cevaplanmış olmalı (`400 INVALID_PAYLOAD`) ve gövdede **`lieQuestionIds`** bulunmalı: tam olarak yalan sayısı
+kadar (5 soruda 2, 10 soruda 3; `state.bluff.lieCards`), tekrarsız, kendi cevapladığı sorular. Seçilen cevaplar karşı tarafa **tersi** olarak
+gösterilir (sunucu hesaplar; `answerValue` gerçek kalır). Alan yoksa `400 LIE_REQUIRED`, geçersizse `400 INVALID_PAYLOAD` (oyuncu tamamlanmış
+sayılmaz). Tamamlandıktan sonra yalanlar değiştirilemez. (`lieQuestionId` tekil alanı kaldırıldı.)
 
 Oyuncuyu `completed` yapar. Kimlik `submit-turn` ile aynıdır (katılımcı token'ı **ya da** mobil JWT; hata kodları ve süresi dolmuş oda davranışı aynı).
 Önce oyuncu `completed` işaretlenir, **sonra** durumlar yeniden okunur (iki oyuncu aynı anda bitirse de sonuç hesaplanır).
@@ -306,7 +308,7 @@ Okuma skoru = (doğru + yakın) / toplam tahmin × 100. `scoreLabel` skora göre
 
 ### Blöf modunda sonuç (iki aşama)
 
-**Aşama 1 — blöf avı** (isteği yapan oyuncu kararlarını henüz vermediyse). Skor, gerçek cevap, yalan bilgisi ve tahmin sonucu **dönmez**:
+**Aşama 1 — blöf avı** (isteği yapan oyuncu kararlarını henüz vermediyse). Skor, gerçek cevap ve yalan bilgisi **dönmez**:
 
 ```json
 {
@@ -314,28 +316,29 @@ Okuma skoru = (doğru + yakın) / toplam tahmin × 100. `scoreLabel` skora göre
   "me": { "id": "uuid", "role": "owner", "displayName": "Sefa" },
   "partner": { "role": "guest", "displayName": "Esra" },
   "bluff": { "phase": "call", "rights": 2, "items": [
-    { "questionId": "uuid", "roundOrder": 1, "questionText": "…", "shownAnswer": { "value": "yes" }, "myPrediction": { "value": "no" } } ] }
+    { "questionId": "uuid", "roundOrder": 1, "questionText": "…", "shownAnswer": { "value": "yes" } } ] }
 }
 ```
+
+`rights` karşı tarafın yalan sayısıdır: avda **tam bu kadar** cevap işaretlenir. (`items[].myPrediction` kaldırıldı.)
 
 **Aşama 2 — açılış** (kararlar verildikten sonra): normal sonuç yanıtı + üst düzey ve soru başına `bluff`:
 
 ```json
 {
-  "readingScore": 80, "questions": [ { "…": "…",
+  "readingScore": 60, "questions": [ { "…": "…",
     "bluff": { "myShownAnswer": { "value": "no" }, "myLie": true, "partnerCall": "believe",
                "partnerShownAnswer": { "value": "yes" }, "partnerLie": false, "myCall": "bluff" } } ],
   "bluff": { "phase": "reveal",
-    "me":      { "callsDone": true, "caught": 1, "total": 2, "falseAlarms": 1, "lies": 1, "fooled": 1, "titles": [] },
-    "partner": { "callsDone": true, "caught": 0, "total": 1, "falseAlarms": 2, "lies": 2, "fooled": 1, "titles": ["too_skeptical"] } }
+    "me":      { "callsDone": true, "caught": 1, "total": 2, "falseAlarms": 1, "lies": 2, "fooled": 1 },
+    "partner": { "callsDone": true, "caught": 2, "total": 2, "falseAlarms": 0, "lies": 2, "fooled": 1 } }
 }
 ```
 
-Av puanı **yakalanan yalandır**: `caught` / `total` (karşı tarafın yalan sayısı); `falseAlarms` = doğruya boşuna "Blöf!"; `fooled` = karşı tarafın
-yakalayamadığı yalanların. Karşı taraf kararlarını
-vermediyse `partnerCall`, `me.fooled`, `partner.caught/total` `null` ve `partner.callsDone: false` olur. Unvanlar (`lib/bluff.ts`, eşikler
-`lib/bluff-config.ts`): `lie_detector` (karşı tarafın tüm yalanları yakalandı), `poker_face` (hiçbir yalanın yakalanmadı; karşı taraf karar
-verince), `too_skeptical` (≥ 2 doğruya "blöf"), `pure_heart` (karşı tarafın hiçbir yalanını yakalayamadın; `too_skeptical` ile birlikte verilmez).
+Tek skor **yakalanan yalandır**: `caught` / `total` (karşı tarafın yalan sayısı); `falseAlarms` = doğruya "yalan"; `fooled` = karşı tarafın
+yakalayamadığı yalanların. Karşı taraf kararlarını vermediyse `partnerCall`, `me.fooled`, `partner.caught/total/falseAlarms` `null` ve
+`partner.callsDone: false` olur. **Unvanlar (`titles`) kaldırıldı.** `myPrediction` / `partnerPredictionOfMe` ve `readingScore` av kararlarından
+türetilir ("yalan" = gerçek cevap gösterilenin tersi tahmini); avını yapmamış tarafın tahmini `null`'dır.
 
 ### `POST /api/rooms/[roomCode]/bluff-calls`
 
@@ -343,12 +346,13 @@ verince), `too_skeptical` (≥ 2 doğruya "blöf"), `pure_heart` (karşı taraf�
 { "suspects": ["questionId", "questionId"] }
 ```
 
-Karşı tarafın yalan söylediği düşünülen sorular: **en az 1, en çok `results.bluff.rights`** (5 soruda 2, 10 soruda 3), tekrarsız. Seçilenler
-`bluff`, kalanlar `believe` olarak yazılır.
+Karşı tarafın yalan söylediği düşünülen sorular: **tam `results.bluff.rights` adet** (5 soruda 2, 10 soruda 3), tekrarsız. Seçilenler
+`bluff`, kalanlar `believe` olarak her soru için bir tahmin satırı yazılır.
 
 Kimlik `results` ile aynı (token ya da JWT; süresi dolmuş oda yalnızca JWT ile). **Tek istekte, bir kez**
-(`ALREADY_SUBMITTED`). Hatalar: `RESULT_NOT_READY` (iki oyuncu bitirmedi), `INVALID_PAYLOAD` (blöf odası değil, boş/fazla/tekrarlı/geçersiz seçim).
-Yanıt `{ "saved": true }` (doğruluk bilgisi yok); ardından `results` yeniden okunur. Yazımdan sonra `rooms` satırına dokunulur (mobil Realtime).
+(`ALREADY_SUBMITTED`). Hatalar: `RESULT_NOT_READY` (iki oyuncu bitirmedi), `INVALID_PAYLOAD` (blöf odası değil, eksik/fazla/tekrarlı/geçersiz seçim).
+Yanıt `{ "saved": true }` (doğruluk bilgisi yok); ardından `results` yeniden okunur. Yazımdan sonra saklanan Okuma Skoru güncellenir ve
+`rooms` satırına dokunulur (mobil Realtime).
 
 Blöf odalarında **AI yorumu yoktur** (`GET/POST ai-commentary` → `403 AI_MODE_UNSUPPORTED`). Geçmişte (`history`, `overview`) blöf
 odaları `bluffPending` alanı taşır; `true` iken (oyuncu avını yapmadı) `readingScore: null` döner.

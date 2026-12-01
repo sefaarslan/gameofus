@@ -48,7 +48,7 @@ daha iyi konuşmalar başlatmak ve birbirini tahmin etme deneyimini oyunlaştır
   oda bağlamı olmadığı için sabit kalır.
 - **Geri bildirim anketi webden kaldırıldı** (2026-11-28; "Oyunu nasıl buldun?" kartı ve çıkış istemi, iki kişilik ve solo sonuç ekranlarında).
   Geri eklenmez. `POST /api/feedback`, `feedback` tablosu ve metrik görünümleri duruyor (eski veri ve API sözleşmesi için).
-- **Sonuç ekranı:** ayrıntılar "Sohbeti devam ettirin" kartındaki düğmelerle açılır: **"Cevapları Gör"** ve (blöf odasında) **"Blöf dökümü"**; aynı anda biri açık.
+- **Sonuç ekranı:** ayrıntılar "Sohbeti devam ettirin" kartındaki **"Cevapları Gör"** düğmesiyle açılır. Blöf odasının kendi sonuç ekranı vardır (bkz. §10 "Blöf").
 - **Marka/iletişim:** Domain `gameofus.app`; Instagram `@gameofus.app` (`lib/social.ts`). Sonuç
   ekranında ve footer'da yalnızca sade bir takip bağlantısı vardır; sonucu Instagram'da paylaşma
   özelliği henüz yoktur.
@@ -437,13 +437,13 @@ Orderline'da `order` dizisi oyuncunun kendi öncelik sıralamasını temsil eder
 - Her soru ekranı `questions.mode` değerine göre doğru UI bileşenini render eder.
 - Skor hesaplama: her soru kendi modunun doğru/yakın/yanlış kuralına göre değerlenir.
 
-### Blöf (`rooms.game_mode = 'bluff'`; web uygulandı, mobil planlı)
-- Secret Choice soruları (`questions.mode = secret_choice`) kullanılır, ayrı içerik yoktur; ama bu modda **yalnızca Evet / Hayır** vardır ("Kararsız" yok; sunucu reddeder). Soru eklerken Evet/Hayır sorularının iki seçenekle de cevaplanabilir olmasına dikkat et.
-- Her soruda gerçek cevap + tahmin (aynı `submit-turn`). **Yalan Kartı:** `isLie: true` → karşı tarafa cevabın TERSİ gösterilir (`answers.shown_value`, sunucu hesaplar). Sette **en az 1, en çok `lieCards`** (5 soruda 2, 10 soruda 3; `lib/bluff-config.ts`); sınır sunucuda zorlanır (`LIE_LIMIT`). Hiç kart oynamadan biten oyuncuya bir soru seçtirilir (`complete` → `LIE_REQUIRED`, gövdedeki `lieQuestionId`).
-- İlk blöf oyununda 3 adımlık tanıtım (cihazda `gou_bluff_intro_seen`): "Cevabını seç · İstersen yalan söyle · Sonunda onun yalanını yakala".
-- İkisi bitince sonuç hesaplanır (`result_ready`; yeni oda/katılımcı durumu yok), ama her oyuncu önce **blöf avını** yapar (`POST bluff-calls { suspects }` → `predictions.bluff_call`, tek istek, bir kez). Avcının da **sınırlı "Blöf!" hakkı** vardır (en az 1, en çok `lieCards`) ve **puan yakalanan yalan sayısıdır** (denge kuralı: doğru karar sayısı puan olsaydı "her şeye inan" en iyi taktik olurdu; bunu geri getirme). Ardından **soru soru açılış**: toplam puan ve unvanlar gizlidir, hepsi sondaki finalde birlikte patlar (`prefers-reduced-motion` saygı).
-- **Kritik:** oyuncu avını bitirmeden karşı tarafın gerçek cevabından TÜREYEN hiçbir şey dönmez (`results` yalnızca gösterilen cevap + kendi tahmini; `history`/`overview` skoru `null` + `bluffPending`; AI yorumu `AI_MODE_UNSUPPORTED`). Okuma skorunu ya da cevapları gösteren yeni bir uç/alan eklersen blöf odalarında bu kuralı uygula; call görünümü `lib/bluff-view.ts`'te izinli alanlardan sıfırdan kurulur.
-- Puan ve unvanlar yalnızca sunucuda (`lib/bluff.ts`). Okuma skoru gerçek cevaplara göre değişmeden hesaplanır.
+### Blöf (`rooms.game_mode = 'bluff'`; web yeni akışta, mobil güncellenecek)
+- Secret Choice soruları (`questions.mode = secret_choice`) kullanılır, ayrı içerik yoktur; bu modda **yalnızca Evet / Hayır** vardır ("Kararsız" yok; sunucu reddeder). Soru eklerken Evet/Hayır sorularının iki seçenekle de cevaplanabilir olmasına dikkat et.
+- **Üç adım (2026-12-01; eskisi aynı bilgiyi iki kez soruyordu):** (1) her soruya **tek dokunuşla** doğru cevap (`submit-turn` yalnızca `answerValue`; **tahmin yok**, kilitle düğmesi yok); (2) tüm cevaplar listelenir, oyuncu **sabit sayıda** (`lib/bluff-config.ts`: 5 soruda 2, 10 soruda 3) cevabı ters çevirir (`complete { lieQuestionIds }`; yoksa `LIE_REQUIRED`; sunucu `answers.shown_value`'ya yazar); (3) iki taraf bitince av: tam aynı sayıda cevap işaretlenir (`POST bluff-calls { suspects }`, tek istek, bir kez).
+- **Tek skor yakalanan yalandır.** Sonuç ekranı tek sayfadır: av listesi gönderilince aynı cevaplar sırayla açılır, üstte iki oyuncunun x/N skoru ve turu kimin aldığı, altında kendi yalanların. **Geri ekleme:** soru başına tahmin, Yalan Kartı/hak sayacı, tanıtım ekranı, soru soru açılış/final ekranı, unvanlar, blöf sonucunda Okuma Skoru halkası ve istatistik kartları. Sayının **sabit** olması denge kuralıdır (serbest olsaydı "her şeye inan" ya da "az yalan" taktiği oluşurdu).
+- **Veri:** tahmin satırları yalnızca avda yazılır (`predicted_value` = kararın ima ettiği gerçek cevap, `bluff_call` dolu). Okuma Skoru bu satırlardan hesaplanır: `results` anında hesaplar, `bluff-calls` saklanan değeri de günceller (geçmiş listesi için). Sonuç hazırlanırken blöf odasında tahmin yoktur (skor 0).
+- **Kritik:** oyuncu avını bitirmeden karşı tarafın gerçek cevabından TÜREYEN hiçbir şey dönmez (`results` yalnızca gösterilen cevap; `history`/`overview` skoru `null` + `bluffPending` = oyuncunun hiç av kararı yok; AI yorumu `AI_MODE_UNSUPPORTED`). Okuma skorunu ya da cevapları gösteren yeni bir uç/alan eklersen blöf odalarında bu kuralı uygula; call görünümü `lib/bluff-view.ts`'te izinli alanlardan sıfırdan kurulur.
+- Skor yalnızca sunucuda (`lib/bluff.ts`, `lib/bluff-view.ts`). `submit_bluff_calls` SQL fonksiyonu artık kullanılmıyor (migration yerinde durur).
 - Katılma ekranında blöf odasında AI rızası/cinsiyet/doğum tarihi sorulmaz.
 - Testler: `node --no-warnings scripts/test-bluff.mjs` (birim) ve `BASE=http://localhost:3001 node --no-warnings scripts/test-bluff-api.mjs` (entegrasyon + sızıntı testi: gösterilenler aynı, gerçekler farklı iki odada açılıştan önceki yanıtlar birebir aynı olmalı).
 

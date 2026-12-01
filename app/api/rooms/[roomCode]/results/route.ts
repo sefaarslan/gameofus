@@ -8,8 +8,8 @@ import { apiError, apiOk } from "@/lib/api";
 import { normalizeRoomCode } from "@/lib/room-code-utils";
 import { denyUnknownRoom, tokenDenied } from "@/lib/room-lookup";
 import { corsOptions } from "@/lib/cors";
-import { callItems, callsDone, revealView, type BluffDetail } from "@/lib/bluff-view";
-import { lieCardsFor } from "@/lib/bluff";
+import { callItems, callsDone, revealView, scoreCalls, type BluffDetail } from "@/lib/bluff-view";
+import { lieCountFor } from "@/lib/bluff";
 
 export function OPTIONS() {
   return corsOptions();
@@ -113,9 +113,10 @@ export async function GET(
     }>;
   };
 
-  const details = (result.details_json as DetailEntry[] | null) ?? [];
+  let details = (result.details_json as DetailEntry[] | null) ?? [];
+  let readingScore = result.reading_score;
 
-  // Blöf modu: oyuncu blöf avını bitirmeden yalnızca gösterilen cevaplar ve kendi tahminleri döner (skor/gerçek cevap YOK)
+  // Blöf modu: oyuncu blöf avını bitirmeden yalnızca karşı tarafın gösterdiği cevaplar döner (skor/gerçek cevap YOK)
   let reveal: ReturnType<typeof revealView> | null = null;
   if (room.game_mode === "bluff") {
     if (!partner) return apiError("RESULT_NOT_READY", "Sonuçlar henüz hazır değil.");
@@ -138,9 +139,9 @@ export async function GET(
         partner: { role: partner.role, displayName: partner.display_name },
         bluff: {
           phase: "call",
-          // "Blöf!" hakkı: en az 1, en çok bu kadar cevap işaretlenebilir
-          rights: lieCardsFor(room.question_count),
-          items: callItems(bluffDetails, calls, me.id, partner.id).map((item) => ({
+          // Karşı tarafın yalan sayısı: avda tam bu kadar cevap işaretlenir
+          rights: lieCountFor(room.question_count),
+          items: callItems(bluffDetails, partner.id).map((item) => ({
             ...item,
             questionText: questionMap.get(item.questionId)?.question_text ?? "",
           })),
@@ -148,6 +149,10 @@ export async function GET(
       });
     }
     reveal = revealView(bluffDetails, calls, me.id, partner.id);
+    // Tahminler av kararlarından gelir; okuma anında hesaplanır (saklanan döküm eşzamanlı yazımda geride kalmış olabilir)
+    const scored = scoreCalls(bluffDetails, calls);
+    details = scored.details as unknown as DetailEntry[];
+    readingScore = scored.readingScore;
   }
 
   const questions = details.map((d) => {
@@ -203,8 +208,8 @@ export async function GET(
     : 0;
 
   return apiOk({
-    readingScore: result.reading_score,
-    scoreLabel: getScoreLabel(result.reading_score),
+    readingScore,
+    scoreLabel: getScoreLabel(Number(readingScore)),
     myScore,
     room: {
       roomCode,

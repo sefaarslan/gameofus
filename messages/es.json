@@ -163,7 +163,7 @@
       },
       "bluff": {
         "title": "Bluff",
-        "desc": "Responde Sí o No y usa una carta de mentira para dar la vuelta a algunas respuestas. ¿Pillarán tu farol?",
+        "desc": "Responde Sí o No y luego da la vuelta a algunas respuestas. ¿Pillarán tus mentiras?",
         "tag": "Engaña y pilla"
       }
     },
@@ -234,7 +234,7 @@
       "hint": "¿Cómo se juega?",
       "popular": "Popular",
       "new": "Nuevo",
-      "bluffHow": "Responde Sí o No y adivina. Usa tus cartas de mentira para mostrar lo contrario en algunas respuestas (2 en 5 preguntas, 3 en 10; al menos 1). Al final, con el mismo número de intentos, pillen las mentiras del otro."
+      "bluffHow": "Primero responde con la verdad y luego da la vuelta a 2 respuestas (3 con 10 preguntas). Al final, encontrad las mentiras del otro."
     },
     "questions": {
       "label": "Número de Preguntas y Ritmo",
@@ -396,36 +396,18 @@
     "errorGeneric": "Algo salió mal.",
     "errorConnection": "Error de conexión.",
     "modeBluff": "Bluff",
+    "finishing": "Terminando tu partida...",
+    "retry": "Reintentar",
     "bluff": {
-      "truthTitle": "Tu respuesta real",
-      "guessTitle": "¿Qué diría {name} de verdad?",
+      "answerTitle": "Tu respuesta real",
+      "answerHint": "Por ahora di la verdad. Al final darás la vuelta a {count} respuestas.",
       "whoFallback": "{rel, select, friend {tu amigo} other {tu pareja}}",
-      "cardTitle": "Carta de mentira",
-      "cardUse": "Toca para mostrar lo contrario de tu respuesta",
-      "cardPickFirst": "Primero elige tu respuesta",
-      "cardActive": "Carta jugada",
-      "cardPreview": "{name} verá «{value}»",
-      "cardUndo": "Deshacer",
-      "cardsLeft": "Te quedan {count}",
-      "cardsEmpty": "No te quedan cartas",
-      "cardsEmptyDesc": "Tus siguientes respuestas se verán tal cual",
-      "cardLast": "Última pregunta: tienes que usar al menos 1 carta",
-      "finishTitle": "Aún no has mentido",
-      "finishDesc": "Tienes que usar al menos 1 carta de mentira. ¿En qué respuesta?",
-      "truthLabel": "Tu verdad: {value}",
-      "finishButton": "Usar la carta y terminar",
-      "finishing": "Terminando tu partida...",
-      "retry": "Reintentar",
-      "intro": {
-        "title": "¿Cómo se juega a Bluff?",
-        "step1": "Elige tu respuesta",
-        "step1Desc": "Sí o No. Luego adivina qué diría {name}.",
-        "step2": "Miente si quieres",
-        "step2Desc": "Tienes {count} cartas de mentira en esta ronda. Tú eliges dónde; usa al menos una.",
-        "step3": "Al final, pilla su mentira",
-        "step3Desc": "Cuando ambos terminen, usa tus {count} intentos para descubrir dónde mintió {name}.",
-        "start": "Empezar"
-      }
+      "pickTitle": "Elige tus mentiras",
+      "pickSubtitle": "Da la vuelta a {count} respuestas. {name} las verá al revés.",
+      "pickWillSee": "{name} verá “{value}”",
+      "counter": "{selected}/{count} elegidas",
+      "pickSubmit": "Enviar y terminar",
+      "sending": "Enviando..."
     }
   },
   "option": {
@@ -478,62 +460,31 @@
     "partnerRealAnswer": "respuesta real",
     "partnerFallback": "{rel, select, friend {Amigo} other {Pareja}}",
     "bluff": {
-      "callTitle": "Pilla la mentira",
-      "callSubtitle": "¿Dónde mintió {name}? Puedes decir «¡Mentira!» {count} veces.",
+      "huntTitle": "¿Dónde ha mentido {name}?",
+      "huntSubtitle": "{count} de estas respuestas son mentira. Encuéntralas.",
       "says": "{name} dice",
-      "yourGuess": "Tu predicción: {value}",
-      "bluff": "¡Mentira!",
-      "submit": "Terminar la caza",
+      "lie": "¡Mentira!",
+      "counter": "{selected}/{count} elegidas",
+      "open": "Abrir las respuestas",
       "sending": "Enviando...",
-      "revealStep": "Revelación {current}/{total}",
-      "youBelieved": "Te lo creíste",
-      "youDoubted": "Dijiste «¡Mentira!»",
-      "caughtLie": "¡Pillaste la mentira!",
-      "fooledByLie": "¡Pero era mentira!",
-      "truthBelieved": "Decía la verdad",
-      "truthDoubted": "Pero decía la verdad",
-      "truthWas": "Respuesta real: {value}",
-      "yourLie": "Dijiste «{value}» (mentira)",
-      "yourTruth": "Dijiste «{value}» (verdad)",
-      "partnerBelieved": "{name} se lo creyó",
-      "partnerDoubted": "{name} dijo «¡Mentira!»",
-      "partnerPending": "{name} aún no ha decidido",
-      "next": "Siguiente",
-      "skip": "Saltar todo",
-      "seeResults": "Ver resultados",
-      "summaryTitle": "Balance del Bluff",
-      "breakdown": "Respuesta por respuesta",
-      "caughtLabel": "Tus decisiones",
+      "scoreTitle": "Caza de mentiras",
+      "you": "Tú",
       "caughtDesc": "mentiras pilladas",
-      "fooledLabel": "Engaños",
-      "fooledDesc": "de tus mentiras se creyó {name}",
-      "partnerRow": "{name} pilló {caught}/{total} de tus mentiras · {count, plural, =0 {no logró engañarte} one {te engañó una vez} other {te engañó # veces}}",
-      "titles": {
-        "lie_detector": {
-          "name": "Detector de mentiras",
-          "desc": "Pilló todas las mentiras"
-        },
-        "poker_face": {
-          "name": "Cara de póker",
-          "desc": "No le pillaron ninguna mentira"
-        },
-        "too_skeptical": {
-          "name": "Mente desconfiada",
-          "desc": "No creyó ni la verdad"
-        },
-        "pure_heart": {
-          "name": "Corazón puro",
-          "desc": "No pilló ni una mentira"
-        }
-      },
-      "toFinale": "Ver la puntuación",
-      "finaleTitle": "¡Se acabó la caza!",
-      "finaleFooled": "{count, plural, =0 {{name} no se creyó ninguna de tus mentiras} one {{name} se creyó # de tus {lies} mentiras} other {{name} se creyó # de tus {lies} mentiras}}",
-      "accuse": "Decir «¡Mentira!»",
-      "accused": "¡Mentira! · deshacer",
-      "pickOne": "Elige al menos 1 y como máximo {count}",
-      "rightsLeft": "{count, plural, =0 {No te quedan intentos} one {Te queda # intento} other {Te quedan # intentos}}",
-      "falseAlarms": "{count, plural, =0 {Ningún intento perdido} one {# verdad señalada por error} other {# verdades señaladas por error}}"
+      "win": "¡Esta ronda es tuya!",
+      "lose": "¡Esta ronda es de {name}!",
+      "tie": "¡Empate!",
+      "partnerPending": "{name} aún no ha jugado la caza",
+      "theirAnswers": "¿Qué dijo {name}?",
+      "caughtIt": "¡Pillada!",
+      "missedLie": "Era mentira y se te escapó",
+      "wasTruth": "Decía la verdad",
+      "truthNeutral": "Era verdad",
+      "truthWas": "En realidad: {value}",
+      "yourLies": "Tus mentiras",
+      "youSaid": "Dijiste “{shown}” · verdad: {truth}",
+      "partnerCaughtYou": "{name} la pilló",
+      "partnerFell": "{name} se la creyó",
+      "partnerNotYet": "{name} aún no ha mirado"
     }
   },
   "error": {
@@ -598,7 +549,7 @@
           },
           {
             "name": "Bluff",
-            "text": "Respondan Sí o No y adivinen, y den la vuelta al menos a una respuesta con una carta de mentira. Al final, pillen las mentiras del otro con intentos limitados."
+            "text": "Respondan Sí o No con la verdad y luego den la vuelta a algunas respuestas. Cuando terminen los dos, encuentren las mentiras del otro."
           },
           {
             "name": "Campo Minado de Red Flags",

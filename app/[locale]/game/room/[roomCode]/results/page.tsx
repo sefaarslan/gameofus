@@ -9,16 +9,7 @@ import { relKey } from "@/lib/relationship";
 import { InstagramIcon } from "@/components/InstagramIcon";
 import { SoloPromoCard } from "@/components/solo/SoloPromoCard";
 import { INSTAGRAM_HANDLE, INSTAGRAM_URL } from "@/lib/social";
-import {
-  BluffCallScreen,
-  BluffRevealCard,
-  BluffStepReveal,
-  BluffSummary,
-  type BluffCallItem,
-  type BluffQuestion,
-  type BluffRow,
-  type BluffSummaryData,
-} from "./bluff";
+import { BluffHunt, BluffResult, type BluffCallItem, type BluffQuestion, type BluffRow, type BluffSummaryData } from "./bluff";
 
 type RevealResult = "correct" | "near" | "miss";
 
@@ -106,12 +97,12 @@ export default function ResultsPage() {
 
   const [data, setData] = useState<ResultsData | null>(null);
   const [callData, setCallData] = useState<BluffCallData | null>(null);
-  // Kararlar az önce gönderildiyse sonuç sayfasından önce cevaplar tek tek açılır
-  const [stepReveal, setStepReveal] = useState(false);
+  // Blöf avı az önce gönderildiyse cevaplar sırayla açılır
+  const [justHunted, setJustHunted] = useState(false);
   const rel = relKey((data ?? callData)?.room.relationshipType);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  // "Sohbeti devam ettirin" kartındaki düğmelerle açılan bölüm (aynı anda biri açık)
-  const [panel, setPanel] = useState<"answers" | "bluff" | null>(null);
+  // "Sohbeti devam ettirin" kartındaki düğmeyle açılan cevap dökümü
+  const [panel, setPanel] = useState<"answers" | null>(null);
   const panelRef = useRef<HTMLElement>(null);
   const [participantToken, setParticipantToken] = useState<string | null>(null);
 
@@ -190,14 +181,14 @@ export default function ResultsPage() {
 
   if (callData && participantToken) {
     return (
-      <BluffCallScreen
+      <BluffHunt
         roomCode={roomCode}
         participantToken={participantToken}
         items={callData.bluff.items}
-        rights={callData.bluff.rights}
+        count={callData.bluff.rights}
         partnerName={callData.partner?.displayName ?? t("partnerFallback", { rel })}
         onDone={async () => {
-          setStepReveal(true);
+          setJustHunted(true);
           await load(participantToken);
         }}
       />
@@ -227,20 +218,51 @@ export default function ResultsPage() {
   const partnerInitial = data.partner?.displayName[0]?.toUpperCase() ?? "P";
   const partnerLabel = data.partner?.displayName ?? t("partnerFallback", { rel });
   const bluffRows: BluffRow[] = data.questions.flatMap((q) =>
-    q.bluff ? [{ questionId: q.questionId, questionText: q.questionText, partnerAnswer: q.partnerAnswer, bluff: q.bluff }] : [],
+    q.bluff ? [{ questionId: q.questionId, questionText: q.questionText, myAnswer: q.myAnswer, partnerAnswer: q.partnerAnswer, bluff: q.bluff }] : [],
   );
 
-  if (stepReveal && data.bluff && bluffRows.length > 0) {
+  const actions = (
+    <>
+      <div className="flex justify-center"><SoloPromoCard variant="results" /></div>
+
+      {/* ── Action buttons ───────────────────────────────────── */}
+      <section className="flex flex-col gap-4">
+        <button
+          onClick={() => router.push("/create")}
+          className="w-full h-14 bg-primary text-on-primary rounded-full text-label-md font-bold shadow-primary-glow hover:bg-surface-tint active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+        >
+          <span className="material-symbols-outlined text-xl">refresh</span>
+          {t("playAgain")}
+        </button>
+        <button
+          onClick={() => router.push("/")}
+          className="w-full h-14 bg-secondary-container text-primary rounded-full text-label-md font-bold hover:bg-secondary-container/80 active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+        >
+          <span className="material-symbols-outlined text-xl">home</span>
+          {t("goHome")}
+        </button>
+
+        {/* Sade takip bağlantısı — birincil aksiyonlarla yarışmasın diye buton değil metin linki */}
+        <a
+          href={INSTAGRAM_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-2 inline-flex items-center justify-center gap-2 text-label-md text-on-surface-variant hover:text-primary transition-colors"
+        >
+          <InstagramIcon className="w-4 h-4" />
+          <span>{tFooter("follow")}</span>
+          <span className="font-semibold text-on-surface">@{INSTAGRAM_HANDLE}</span>
+        </a>
+      </section>
+    </>
+  );
+
+  // Blöf odasının kendi sonuç ekranı vardır: tek skor kartı ve açılan cevaplar
+  if (data.bluff) {
     return (
-      <BluffStepReveal
-        rows={bluffRows}
-        summary={data.bluff}
-        partnerName={partnerLabel}
-        onFinish={() => {
-          setStepReveal(false);
-          window.scrollTo({ top: 0, behavior: "instant" });
-        }}
-      />
+      <BluffResult rows={bluffRows} summary={data.bluff} partnerName={partnerLabel} animate={justHunted}>
+        {actions}
+      </BluffResult>
     );
   }
 
@@ -284,9 +306,6 @@ export default function ResultsPage() {
             </p>
           )}
         </section>
-
-        {/* ── Blöf modu: karne (döküm aşağıdaki karttaki düğmeyle açılır) ── */}
-        {data.bluff && <BluffSummary summary={data.bluff} myName={data.me.displayName} partnerName={partnerLabel} />}
 
         {/* ── Bento insight grid ───────────────────────────────── */}
         <section className="grid grid-cols-2 gap-4">
@@ -351,34 +370,18 @@ export default function ResultsPage() {
           <h3 className="text-headline-md text-on-surface mb-2">{t("continueConvo")}</h3>
           <p className="text-body-md text-on-surface-variant mb-4">{t("continueConvoDesc")}</p>
           <div className="relative flex flex-wrap justify-center gap-2">
-            {(data.bluff ? (["answers", "bluff"] as const) : (["answers"] as const)).map((key) => {
-              const open = panel === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setPanel(open ? null : key)}
-                  aria-expanded={open}
-                  className={`min-h-[44px] px-6 py-2 rounded-full text-label-md font-bold shadow-sm active:scale-95 transition-all ${
-                    open ? "bg-primary text-on-primary" : "bg-surface text-primary hover:bg-surface-container-lowest"
-                  }`}
-                >
-                  {open ? t("backToSummary") : key === "answers" ? t("seeDetails") : t("bluff.breakdown")}
-                </button>
-              );
-            })}
+            <button
+              type="button"
+              onClick={() => setPanel(panel ? null : "answers")}
+              aria-expanded={panel === "answers"}
+              className={`min-h-[44px] px-6 py-2 rounded-full text-label-md font-bold shadow-sm active:scale-95 transition-all ${
+                panel ? "bg-primary text-on-primary" : "bg-surface text-primary hover:bg-surface-container-lowest"
+              }`}
+            >
+              {panel ? t("backToSummary") : t("seeDetails")}
+            </button>
           </div>
         </section>
-
-        {/* ── Blöf dökümü ──────────────────────────────────────── */}
-        {panel === "bluff" && (
-          <section ref={panelRef} className="flex flex-col gap-3 scroll-mt-24">
-            <h2 className="text-headline-md text-on-background text-center">{t("bluff.breakdown")}</h2>
-            {bluffRows.map((row) => (
-              <BluffRevealCard key={row.questionId} row={row} partnerName={partnerLabel} />
-            ))}
-          </section>
-        )}
 
         {/* ── Question details ─────────────────────────────────── */}
         {panel === "answers" && (
@@ -492,37 +495,7 @@ export default function ResultsPage() {
           </section>
         )}
 
-        <div className="flex justify-center"><SoloPromoCard variant="results" /></div>
-
-        {/* ── Action buttons ───────────────────────────────────── */}
-        <section className="flex flex-col gap-4">
-          <button
-            onClick={() => router.push("/create")}
-            className="w-full h-14 bg-primary text-on-primary rounded-full text-label-md font-bold shadow-primary-glow hover:bg-surface-tint active:scale-[0.98] transition-all flex items-center justify-center gap-2"
-          >
-            <span className="material-symbols-outlined text-xl">refresh</span>
-            {t("playAgain")}
-          </button>
-          <button
-            onClick={() => router.push("/")}
-            className="w-full h-14 bg-secondary-container text-primary rounded-full text-label-md font-bold hover:bg-secondary-container/80 active:scale-[0.98] transition-all flex items-center justify-center gap-2"
-          >
-            <span className="material-symbols-outlined text-xl">home</span>
-            {t("goHome")}
-          </button>
-
-          {/* Sade takip bağlantısı — birincil aksiyonlarla yarışmasın diye buton değil metin linki */}
-          <a
-            href={INSTAGRAM_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-2 inline-flex items-center justify-center gap-2 text-label-md text-on-surface-variant hover:text-primary transition-colors"
-          >
-            <InstagramIcon className="w-4 h-4" />
-            <span>{tFooter("follow")}</span>
-            <span className="font-semibold text-on-surface">@{INSTAGRAM_HANDLE}</span>
-          </a>
-        </section>
+        {actions}
       </main>
     </div>
   );

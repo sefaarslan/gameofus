@@ -8,7 +8,7 @@ import { decodeRoomCodeParam, normalizeRoomCode } from "@/lib/room-code-utils";
 import { JoinScreen } from "./_screens/JoinScreen";
 import { ShareScreen } from "./_screens/ShareScreen";
 import { GameScreen } from "./_screens/GameScreen";
-import type { MyBluffAnswer } from "./_screens/bluff";
+import { BluffGame, type MyBluffAnswer } from "./_screens/BluffGame";
 import { WaitingScreen } from "./_screens/WaitingScreen";
 
 type QuestionMode = "secret_choice" | "prediction" | "orderline";
@@ -280,6 +280,22 @@ export default function RoomPage() {
   }
 
   if (screen === "game" && stateData && token) {
+    const partnerName = stateData.participants.find((x) => x.role !== stateData.participant?.role)?.displayName ?? null;
+    if (stateData.room.gameMode === "bluff") {
+      return (
+        <BluffGame
+          roomCode={roomCode}
+          participantToken={token}
+          questions={stateData.questions}
+          initialIndex={stateData.progress.answeredCount}
+          initialAnswers={stateData.bluff?.myAnswers ?? []}
+          lieCount={stateData.bluff?.lieCards ?? 0}
+          relationshipType={stateData.room.relationshipType}
+          partnerName={partnerName}
+          onComplete={handleGameComplete}
+        />
+      );
+    }
     return (
       <GameScreen
         roomCode={roomCode}
@@ -287,10 +303,7 @@ export default function RoomPage() {
         questions={stateData.questions}
         initialIndex={stateData.progress.answeredCount}
         relationshipType={stateData.room.relationshipType}
-        isBluff={stateData.room.gameMode === "bluff"}
-        initialBluffAnswers={stateData.bluff?.myAnswers ?? []}
-        lieCards={stateData.bluff?.lieCards ?? 0}
-        partnerName={stateData.participants.find((x) => x.role !== stateData.participant?.role)?.displayName ?? null}
+        partnerName={partnerName}
         onComplete={handleGameComplete}
       />
     );

@@ -8,7 +8,7 @@ import { apiError, apiOk } from "@/lib/api";
 import { normalizeRoomCode } from "@/lib/room-code-utils";
 import { roomNotFound } from "@/lib/room-lookup";
 import { corsOptions } from "@/lib/cors";
-import { lieCardsFor } from "@/lib/bluff";
+import { lieCountFor } from "@/lib/bluff";
 
 export function OPTIONS() {
   return corsOptions();
@@ -130,7 +130,7 @@ export async function GET(
     answeredCount = count ?? 0;
   }
 
-  // Blöf modu: oyuncunun YALNIZCA KENDİ cevapları ve gösterdikleri (yeniden yüklemede "en az bir yalan" adımı için).
+  // Blöf modu: oyuncunun YALNIZCA KENDİ cevapları ve gösterdikleri (yeniden yüklemede "yalanını seç" adımı için).
   // Karşı oyuncunun satırları bu uçtan hiçbir zaman okunmaz.
   let bluff: { lieCards: number; myAnswers: Array<{ questionId: string; value: unknown; shownValue: unknown }> } | null = null;
   if (me && room.game_mode === "bluff") {
@@ -140,7 +140,8 @@ export async function GET(
       .eq("room_id", room.id)
       .eq("participant_id", me.id);
     bluff = {
-      lieCards: lieCardsFor(room.question_count),
+      // Sette söylenecek (sabit) yalan sayısı
+      lieCards: lieCountFor(room.question_count),
       // Soru sırasıyla (veritabanı sırasız döndürür)
       myAnswers: questions.flatMap((q) => {
         const a = (data ?? []).find((row) => row.question_id === q.questionId);

@@ -55,20 +55,23 @@ async function mkRoom({ mode = "bluff", count = 5, hostUser, guestUser, guestBod
 }
 
 const v = (value) => ({ value });
-/** Bir oyuncunun tüm turlarını gönderir. truths/guesses: "yes"|"no" dizileri; lies: Yalan Kartı oynanan soru sıraları (0 tabanlı). */
-async function play(room, who, { truths, lies = [], guesses }) {
+/** Bir oyuncunun tüm cevaplarını gönderir (blöf modunda tahmin yoktur; diğer modlarda `guesses` verilir). */
+async function play(room, who, { truths, guesses }) {
   for (const [i, q] of room.questions.entries()) {
     const r = await call("POST", `/api/rooms/${room.code}/submit-turn`, {
       token: room[who].token,
-      body: { questionId: q.questionId, answerValue: v(truths[i]), predictedValue: v(guesses[i]), ...(lies.includes(i) ? { isLie: true } : {}) },
+      body: { questionId: q.questionId, answerValue: v(truths[i]), ...(guesses ? { predictedValue: v(guesses[i]) } : {}) },
     });
     if (r.status !== 200) throw new Error(`tur kaydedilemedi: ${r.status} ${r.text}`);
   }
 }
+const idsOf = (room, picks) => picks.map((i) => room.questions[i]?.questionId ?? i);
 const complete = (room, who, extra = {}) => call("POST", `/api/rooms/${room.code}/complete`, { token: room[who].token, body: extra });
+/** lies: ters çevrilecek soru sıraları (0 tabanlı) */
+const finish = (room, who, lies) => complete(room, who, { lieQuestionIds: idsOf(room, lies) });
 const results = (room, who) => call("GET", `/api/rooms/${room.code}/results`, { token: room[who].token });
-/** picks: "Blöf!" denen soru sıraları (0 tabanlı) */
-const sendCalls = (room, who, picks) => call("POST", `/api/rooms/${room.code}/bluff-calls`, { token: room[who].token, body: { suspects: picks.map((i) => room.questions[i]?.questionId ?? i) } });
+/** picks: "yalan" denen soru sıraları (0 tabanlı) */
+const sendCalls = (room, who, picks) => call("POST", `/api/rooms/${room.code}/bluff-calls`, { token: room[who].token, body: { suspects: idsOf(room, picks) } });
 const all = (x) => Array(5).fill(x);
 
 try {
@@ -79,99 +82,101 @@ try {
   console.log("— Oyun akışı (web)");
   const room = await mkRoom();
   ok(room.state.room.gameMode === "bluff" && room.questions.length === 5 && room.questions.every((q) => q.mode === "secret_choice"), "bluff odası 5 Evet/Hayır sorusuyla kuruldu");
-  ok(room.state.bluff?.lieCards === 2, "state: 5 soruda 2 Yalan Kartı");
+  ok(room.state.bluff?.lieCards === 2, "state: 5 soruda 2 yalan");
   const q0 = room.questions[0].questionId;
-  let r = await call("POST", `/api/rooms/${room.code}/submit-turn`, { token: room.host.token, body: { questionId: q0, answerValue: v("unsure"), predictedValue: v("yes") } });
+  let r = await call("POST", `/api/rooms/${room.code}/submit-turn`, { token: room.host.token, body: { questionId: q0, answerValue: v("unsure") } });
   ok(r.status === 400 && code(r) === "INVALID_PAYLOAD", "blöf modunda 'Kararsız' cevap reddedilir");
-  r = await call("POST", `/api/rooms/${room.code}/submit-turn`, { token: room.host.token, body: { questionId: q0, answerValue: v("yes"), predictedValue: v("unsure") } });
-  ok(r.status === 400, "blöf modunda 'Kararsız' tahmin reddedilir");
-  r = await complete(room, "host");
+  r = await finish(room, "host", [0, 1]);
   ok(r.status === 400 && code(r) === "INVALID_PAYLOAD", "sorular bitmeden complete reddedilir");
 
-  // Kurucu hiç kart oynamadan oynar
-  await play(room, "host", { truths: ["yes", "no", "yes", "yes", "no"], guesses: all("yes") });
+  const hostTruths = ["yes", "no", "yes", "yes", "no"];
+  await play(room, "host", { truths: hostTruths });
+  const { data: hostRec } = await db.from("participants").select("room_id").eq("id", room.host.id).single();
+  const { count: early } = await db.from("predictions").select("*", { count: "exact", head: true }).eq("room_id", hostRec.room_id);
+  ok(early === 0, "oyun sırasında tahmin satırı yazılmaz");
   r = await call("GET", `/api/rooms/${room.code}/state`, { token: room.host.token });
   ok(r.json.bluff?.myAnswers.length === 5 && r.json.progress.answeredCount === 5, "state: kendi cevapların döner");
   r = await call("GET", `/api/rooms/${room.code}/state`, { token: room.guest.token });
   ok(r.json.bluff?.myAnswers.length === 0, "state: karşı tarafın cevapları dönmez");
-  r = await sendCalls(room, "host", [0]);
+  r = await sendCalls(room, "host", [0, 1]);
   ok(code(r) === "RESULT_NOT_READY", "iki taraf bitmeden blöf avı yapılamaz");
 
   r = await complete(room, "host");
-  ok(r.status === 400 && code(r) === "LIE_REQUIRED", "yalansız complete → LIE_REQUIRED (sunucu)");
+  ok(r.status === 400 && code(r) === "LIE_REQUIRED", "yalan seçmeden complete → LIE_REQUIRED");
+  for (const [label, lies] of [["eksik", [0]], ["fazla", [0, 1, 2]], ["tekrarlı", [1, 1]], ["odaya ait olmayan", [0, crypto.randomUUID()]]]) {
+    r = await finish(room, "host", lies);
+    ok(r.status === 400 && code(r) === "INVALID_PAYLOAD", `complete: ${label} yalan seçimi reddedilir`);
+  }
   const { data: me } = await db.from("participants").select("status").eq("id", room.host.id).single();
   ok(me.status !== "completed", "reddedilen oyuncu tamamlandı sayılmadı");
-  r = await complete(room, "host", { lieQuestionId: crypto.randomUUID() });
-  ok(r.status === 400 && code(r) === "INVALID_PAYLOAD", "complete: odaya ait olmayan soru reddedilir");
-  r = await complete(room, "host", { lieQuestionId: q0 });
-  ok(r.status === 200 && r.json.completed === true && r.json.resultReady === false, "complete: sondaki kartla tamamlandı");
+  r = await finish(room, "host", [0, 2]);
+  ok(r.status === 200 && r.json.completed === true && r.json.resultReady === false, "complete: iki yalanla tamamlandı");
+  r = await finish(room, "host", [3, 4]);
+  const { data: hostRows } = await db.from("answers").select("question_id, answer_value, shown_value").eq("participant_id", room.host.id);
+  const lied = hostRows.filter((a) => a.shown_value).map((a) => a.question_id).sort().join();
+  ok(r.status === 200 && lied === idsOf(room, [0, 2]).sort().join(), "tamamlandıktan sonra yalanlar değiştirilemez");
+  ok(hostRows.every((a) => a.answer_value.value === hostTruths[room.questions.findIndex((q) => q.questionId === a.question_id)] && (!a.shown_value || a.shown_value.value !== a.answer_value.value)), "gerçek cevaplar korunur, gösterilen tersidir");
 
-  // Konuk: 2. ve 4. soruda kart; üçüncüsü reddedilir
-  const guestTruths = ["no", "yes", "no", "no", "yes"];
-  const turn = (i, extra = {}) => call("POST", `/api/rooms/${room.code}/submit-turn`, { token: room.guest.token, body: { questionId: room.questions[i].questionId, answerValue: v(guestTruths[i]), predictedValue: v(["yes", "no", "no", "yes", "yes"][i]), ...extra } });
-  for (const [i, lie] of [[0, false], [1, true], [2, false], [3, true]]) await turn(i, lie ? { isLie: true } : {});
-  r = await turn(4, { isLie: true });
-  ok(r.status === 400 && code(r) === "LIE_LIMIT", "üçüncü Yalan Kartı → LIE_LIMIT");
-  r = await turn(4);
-  ok(r.status === 200, "reddedilen soru kartsız gönderilebilir (hiçbir şey yazılmamıştı)");
-  r = await complete(room, "guest");
+  // Konuk: 2. ve 4. soruda yalan
+  await play(room, "guest", { truths: ["no", "yes", "no", "no", "yes"] });
+  r = await finish(room, "guest", [1, 3]);
   ok(r.status === 200 && r.json.resultReady === true, "ikinci bitiren → sonuç hazır");
 
-  // Eşzamanlı gönderimle kart sınırı aşılamaz
+  // Eşzamanlı iki farklı seçim: yalan sayısı bozulmaz
   const p = await mkRoom();
-  await Promise.all(p.questions.map((q) => call("POST", `/api/rooms/${p.code}/submit-turn`, { token: p.host.token, body: { questionId: q.questionId, answerValue: v("yes"), predictedValue: v("yes"), isLie: true } })));
+  await play(p, "host", { truths: all("yes") });
+  await Promise.all([finish(p, "host", [0, 1]), finish(p, "host", [2, 3])]);
   const { count: parallelLies } = await db.from("answers").select("*", { count: "exact", head: true }).eq("participant_id", p.host.id).not("shown_value", "is", null);
-  ok(parallelLies <= 2, `5 eşzamanlı kart isteği sınırı aşmadı (yazılan yalan: ${parallelLies})`);
+  ok(parallelLies === 2, `eşzamanlı iki bitirme: tam 2 yalan (yazılan: ${parallelLies})`);
 
   console.log("— Blöf avı öncesi");
   r = await results(room, "host");
   ok(r.status === 200 && r.json.bluff?.phase === "call" && r.json.bluff.items.length === 5, "results: call aşaması, 5 madde");
   ok(!/readingScore|myScore|scoreLabel|partnerAnswer|answerValue|shownValue|Lie|result"/.test(r.text) && !("questions" in r.json), "results: skor, gerçek cevap, yalan bilgisi yok");
   ok(JSON.stringify(r.json.bluff.items.map((i) => i.shownAnswer.value)) === JSON.stringify(["no", "no", "no", "yes", "yes"]), "results: yalanlı sorularda cevabın tersi döner");
-  ok(Object.keys(r.json.bluff.items[0]).sort().join() === "myPrediction,questionId,questionText,roundOrder,shownAnswer", "results: madde yalnızca izinli alanları içerir");
+  ok(Object.keys(r.json.bluff.items[0]).sort().join() === "questionId,questionText,roundOrder,shownAnswer", "results: madde yalnızca izinli alanları içerir");
 
-  ok((await results(room, "host")).json.bluff.rights === 2, "results: 5 soruda 2 'Blöf!' hakkı");
-  r = await sendCalls(room, "host", []);
-  ok(r.status === 400 && code(r) === "INVALID_PAYLOAD", "hiç soru seçmeden gönderilemez");
-  r = await sendCalls(room, "host", [0, 1, 2]);
-  ok(r.status === 400 && code(r) === "INVALID_PAYLOAD", "haktan fazla soru reddedilir");
-  r = await sendCalls(room, "host", [1, 1]);
-  ok(r.status === 400, "aynı soru iki kez seçilemez");
-  r = await sendCalls(room, "host", [crypto.randomUUID()]);
-  ok(r.status === 400, "odaya ait olmayan soru reddedilir");
+  ok(r.json.bluff.rights === 2, "results: tam 2 cevap işaretlenecek");
+  for (const [label, picks] of [["hiç", []], ["eksik", [0]], ["fazla", [0, 1, 2]], ["tekrarlı", [1, 1]], ["odaya ait olmayan", [0, crypto.randomUUID()]]]) {
+    r = await sendCalls(room, "host", picks);
+    ok(r.status === 400 && code(r) === "INVALID_PAYLOAD", `av: ${label} seçim reddedilir`);
+  }
   r = await call("POST", `/api/rooms/${room.code}/bluff-calls`, { token: "0".repeat(64), body: { suspects: [] } });
   ok(r.status === 403 && code(r) === "INVALID_TOKEN", "yabancı token → 403");
 
-  // Konuğun yalanları 2. ve 4. soruda. Kurucu 1. (doğru) ve 2. (yalan) soruya "Blöf!" der
+  // Konuğun yalanları 2. ve 4. soruda. Kurucu 1. (doğru) ve 2. (yalan) soruyu işaretler
   const twice = await Promise.all([sendCalls(room, "host", [0, 1]), sendCalls(room, "host", [0, 1])]);
   ok(twice.filter((x) => x.status === 200).length === 1 && twice.filter((x) => code(x) === "ALREADY_SUBMITTED").length === 1, "eşzamanlı iki gönderim: yalnızca biri kabul edilir");
   ok(!/correct|caught|isLie|shown/i.test(twice.find((x) => x.status === 200).text), "bluff-calls yanıtı doğruluk bilgisi taşımaz");
-  r = await sendCalls(room, "host", [3]);
+  r = await sendCalls(room, "host", [3, 4]);
   ok(code(r) === "ALREADY_SUBMITTED", "ikinci kez gönderilemez");
+  const { data: stored } = await db.from("results").select("reading_score").eq("room_id", hostRec.room_id).single();
+  ok(Number(stored.reading_score) === 60, `saklanan skor av kararlarından güncellendi (${stored.reading_score})`);
 
   console.log("— Açılış");
   r = await results(room, "host");
-  ok(r.json.bluff?.phase === "reveal" && r.json.questions.length === 5 && typeof r.json.readingScore === "number", "reveal: tam sonuç");
+  ok(r.json.bluff?.phase === "reveal" && r.json.questions.length === 5 && r.json.readingScore === 60, "reveal: tam sonuç, skor 5 karardan 3 doğru");
   const mineSum = r.json.bluff.me;
-  ok(mineSum.caught === 1 && mineSum.total === 2 && mineSum.falseAlarms === 1 && mineSum.lies === 1 && mineSum.fooled === null, "reveal: 2 yalandan 1'i yakalandı, 1 boşa; kandırma bekliyor");
-  ok(mineSum.titles.length === 0 && r.json.bluff.partner.callsDone === false && r.json.bluff.partner.fooled === 1, "reveal: unvan yok, karşı taraf bir kez kandırdı");
+  ok(mineSum.caught === 1 && mineSum.total === 2 && mineSum.falseAlarms === 1 && mineSum.lies === 2 && mineSum.fooled === null, "reveal: 2 yalandan 1'i yakalandı; kandırma bekliyor");
+  ok(r.json.bluff.partner.callsDone === false && r.json.bluff.partner.fooled === 1, "reveal: karşı taraf bir kez kandırdı");
   const row2 = r.json.questions.find((q) => q.roundOrder === 2);
   ok(row2.bluff.partnerLie === true && row2.bluff.myCall === "bluff" && row2.partnerAnswer.value === "yes" && row2.bluff.partnerShownAnswer.value === "no" && row2.bluff.partnerCall === null, "reveal: soru dökümü");
+  ok(row2.myPrediction?.result === "correct" && row2.partnerPredictionOfMe === null, "reveal: tahmin yalnızca av yapan taraftan");
   r = await results(room, "guest");
   ok(r.json.bluff?.phase === "call", "karşı taraf kendi avını yapmadan hâlâ call aşamasında");
-  // Konuk, kurucunun tek yalanını (1. soru) kaçırır: 2. ve 3. soruya "Blöf!" der
-  r = await sendCalls(room, "guest", [1, 2]);
+  // Konuk, kurucunun 1. ve 3. sorudaki yalanlarını kaçırır: 2. ve 4. soruyu işaretler
+  r = await sendCalls(room, "guest", [1, 3]);
   ok(r.status === 200, "konuk kararlarını gönderdi");
   r = await results(room, "host");
-  ok(r.json.bluff.me.fooled === 1 && r.json.bluff.partner.callsDone && r.json.bluff.partner.caught === 0 && r.json.bluff.partner.total === 1, "reveal: kandırma ve karşı av puanı doldu");
-  ok(r.json.bluff.partner.titles.join() === "too_skeptical" && r.json.bluff.me.titles.join() === "poker_face", "reveal: iki tarafın unvanları");
+  ok(r.json.bluff.me.fooled === 2 && r.json.bluff.partner.callsDone && r.json.bluff.partner.caught === 0 && r.json.bluff.partner.total === 2, "reveal: kandırma ve karşı av puanı doldu");
+  ok(r.json.readingScore === 40, `reveal: iki tarafın 10 kararından 4 doğru (${r.json.readingScore})`);
 
   console.log("— Mobil: geçmiş, AI, RLS");
   const A = await mkUser("a"), B = await mkUser("b");
   const m = await mkRoom({ hostUser: A, guestUser: B });
-  await play(m, "host", { truths: all("yes"), lies: [0], guesses: all("yes") });
-  await play(m, "guest", { truths: all("yes"), lies: [0], guesses: all("yes") });
-  await Promise.all([complete(m, "host"), complete(m, "guest")]);
+  await play(m, "host", { truths: all("yes") });
+  await play(m, "guest", { truths: all("yes") });
+  await Promise.all([finish(m, "host", [0, 1]), finish(m, "guest", [0, 1])]);
   const item = async (u) => (await call("GET", "/api/users/history", { jwt: u.jwt })).json.find((x) => x.roomCode === m.code);
   let h = await item(A);
   ok(h.resultReady === true && h.bluffPending === true && h.readingScore === null && h.gameMode === "bluff", "history: av bekliyor, skor gizli");
@@ -193,7 +198,7 @@ try {
   await db.from("rooms").update({ expires_at: new Date(Date.now() - 1000).toISOString() }).eq("room_code", m.code);
   r = await sendCalls(m, "host", [0]);
   ok(code(r) === "ROOM_EXPIRED", "süresi dolmuş oda: token ile ROOM_EXPIRED");
-  r = await call("POST", `/api/rooms/${m.code}/bluff-calls`, { jwt: A.jwt, body: { suspects: [m.questions[0].questionId] } });
+  r = await call("POST", `/api/rooms/${m.code}/bluff-calls`, { jwt: A.jwt, body: { suspects: idsOf(m, [0, 1]) } });
   ok(r.status === 200, "süresi dolmuş oda: JWT ile av tamamlanır");
   h = await item(A);
   ok(h.bluffPending === false && typeof h.readingScore === "number", "history: av sonrası skor görünür");
@@ -205,8 +210,8 @@ try {
   console.log("— Sızıntı: gösterilenler aynı, gerçekler farklı iki oda");
   const shownByHost = ["yes", "no", "yes", "yes", "no"];
   const variants = [
-    { truths: ["no", "no", "yes", "yes", "no"], lies: [0] }, // 1. soru yalan
-    { truths: ["yes", "yes", "yes", "no", "no"], lies: [1, 3] }, // 2. ve 4. soru yalan
+    { truths: ["no", "yes", "yes", "yes", "no"], lies: [0, 1] }, // 1. ve 2. soru yalan
+    { truths: ["yes", "no", "yes", "no", "yes"], lies: [3, 4] }, // 4. ve 5. soru yalan
   ];
   const traces = [];
   let sharedQuestions = null;
@@ -233,17 +238,17 @@ try {
       trace.push(`${label} state=${clean(st.json)} history=${clean(hist)} results=${res.status}:${clean(res.json)}`);
     };
     await see("başlangıç");
-    await play(x, "host", { truths: variant.truths, lies: variant.lies, guesses: all("yes") });
+    await play(x, "host", { truths: variant.truths });
     await see("kurucu cevapladı");
-    await complete(x, "host");
+    await finish(x, "host", variant.lies);
     await see("kurucu bitirdi");
     const turns = await (async () => {
       const out = [];
-      for (const q of x.questions) out.push((await call("POST", `/api/rooms/${x.code}/submit-turn`, { token: x.guest.token, body: { questionId: q.questionId, answerValue: v("yes"), predictedValue: v("no"), isLie: q.roundOrder === 1 } })).json);
+      for (const q of x.questions) out.push((await call("POST", `/api/rooms/${x.code}/submit-turn`, { token: x.guest.token, body: { questionId: q.questionId, answerValue: v("yes") } })).json);
       return out;
     })();
     trace.push(`turlar=${clean(turns)}`);
-    trace.push(`complete=${clean((await complete(x, "guest")).json)}`);
+    trace.push(`complete=${clean((await finish(x, "guest", [0, 1])).json)}`);
     await see("sonuç hazır");
     const seen = (await results(x, "guest")).json.bluff.items.map((i) => i.shownAnswer.value);
     ok(JSON.stringify(seen) === JSON.stringify(shownByHost), "konuk iki odada da aynı gösterilen cevapları görür");
@@ -261,13 +266,18 @@ try {
   console.log("— Eşzamanlı bitiş (tüm modlar)");
   for (const mode of ["bluff", "secret_choice", "secret_choice"]) {
     const x = await mkRoom({ mode });
-    await play(x, "host", { truths: all("yes"), lies: mode === "bluff" ? [0] : [], guesses: all("yes") });
-    await play(x, "guest", { truths: all("no"), lies: mode === "bluff" ? [0] : [], guesses: all("yes") });
-    const both = await Promise.all([complete(x, "host"), complete(x, "guest")]);
+    const guesses = mode === "bluff" ? undefined : all("yes");
+    await play(x, "host", { truths: all("yes"), guesses });
+    await play(x, "guest", { truths: all("no"), guesses });
+    const end = (who) => (mode === "bluff" ? finish(x, who, [0, 1]) : complete(x, who));
+    const both = await Promise.all([end("host"), end("guest")]);
     const { data: rec } = await db.from("rooms").select("id, status").eq("room_code", x.code).single();
     const { count } = await db.from("results").select("*", { count: "exact", head: true }).eq("room_id", rec.id);
     ok(both.every((y) => y.status === 200) && rec.status === "result_ready" && count === 1, `${mode}: aynı anda bitiş → tek sonuç, oda result_ready`);
     if (mode === "secret_choice") {
+      const noGuess = await mkRoom({ mode });
+      const bad = await call("POST", `/api/rooms/${noGuess.code}/submit-turn`, { token: noGuess.host.token, body: { questionId: noGuess.questions[0].questionId, answerValue: v("yes") } });
+      ok(bad.status === 400 && code(bad) === "INVALID_PAYLOAD", "diğer modlarda tahmin zorunlu kaldı");
       const res = await results(x, "host");
       ok(res.status === 200 && !("bluff" in res.json) && !("bluff" in res.json.questions[0]), "diğer modların sonucu değişmedi");
       // Takılı kalmış oda (ikisi de tamamlandı, sonuç yok) tekrar complete ile iyileşir

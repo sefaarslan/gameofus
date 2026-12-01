@@ -1,10 +1,10 @@
 // Blöf modu sonuç görünümü: veritabanı satırlarından istemciye gidecek yapıyı kurar (saf; birim testi `scripts/test-bluff.mjs`).
 //
 // GÜVENLİK KURALI: bir oyuncu kendi blöf avını bitirmeden karşı tarafın GERÇEK cevabından türeyen HİÇBİR ŞEY alamaz (gerçek cevap,
-// yalan bilgisi, tahmin sonuçları, skorlar). Bu yüzden "call" aşaması yalnızca izinli alanlardan sıfırdan kurulur; tam sonuçtan
-// alan silerek üretilmez.
+// yalan bilgisi, skorlar). Bu yüzden "call" aşaması yalnızca izinli alanlardan sıfırdan kurulur; tam sonuçtan alan silerek üretilmez.
 
-import { callStats, fooledCount, isBluffCall, shownChoice, titlesFor, type BluffCall, type CalledAnswer, type Choice } from "./bluff.ts";
+import { callStats, fooledCount, isBluffCall, readChoice, shownChoice, type BluffCall, type CalledAnswer, type Choice } from "./bluff.ts";
+import { calculateReadingScore, compareAnswers, type PredictionResult } from "./scoring.ts";
 
 export interface BluffDetail {
   questionId: string;
@@ -12,6 +12,7 @@ export interface BluffDetail {
   answers: Array<{ participantId: string; answerValue: unknown; shownValue?: unknown }>;
 }
 
+/** Tahmin satırı: blöf modunda yalnızca avda yazılır (`predicted_value` kararın ima ettiği gerçek cevaptır). */
 export interface BluffPrediction {
   predictor_participant_id: string;
   question_id: string;
@@ -24,7 +25,7 @@ const answerOf = (d: BluffDetail, participantId: string) => d.answers.find((a) =
 const predictionBy = (predictions: BluffPrediction[], participantId: string, questionId: string) =>
   predictions.find((p) => p.predictor_participant_id === participantId && p.question_id === questionId);
 
-/** Oyuncu blöf avını bitirdi mi: tahmin ettiği her cevap için karar vermiş olmalı. */
+/** Oyuncu blöf avını bitirdi mi: kayıtlı kararları var ve hepsi dolu. */
 export function callsDone(predictions: BluffPrediction[], participantId: string): boolean {
   const mine = predictions.filter((p) => p.predictor_participant_id === participantId);
   return mine.length > 0 && mine.every((p) => isBluffCall(p.bluff_call));
@@ -35,28 +36,40 @@ export interface CallItem {
   roundOrder: number;
   /** Karşı tarafın GÖSTERDİĞİ cevap (gerçek olabilir de yalan da) */
   shownAnswer: { value: Choice | null };
-  /** Oyuncunun kendi tahmini (ipucu olarak yanında gösterilir) */
-  myPrediction: unknown;
 }
 
-/** Blöf avı bekleyen oyuncunun göreceği maddeler: yalnızca gösterilen cevap ve kendi tahmini. */
-export function callItems(details: BluffDetail[], predictions: BluffPrediction[], meId: string, partnerId: string): CallItem[] {
+/** Blöf avı bekleyen oyuncunun göreceği maddeler: yalnızca karşı tarafın gösterdiği cevaplar. */
+export function callItems(details: BluffDetail[], partnerId: string): CallItem[] {
   return details
     .slice()
     .sort((a, b) => a.roundOrder - b.roundOrder)
     .flatMap((d) => {
       const theirs = answerOf(d, partnerId);
-      const mine = predictionBy(predictions, meId, d.questionId);
-      if (!theirs || !mine) return [];
-      return [
-        {
-          questionId: d.questionId,
-          roundOrder: d.roundOrder,
-          shownAnswer: { value: shownChoice(theirs.answerValue, theirs.shownValue) },
-          myPrediction: mine.predicted_value,
-        },
-      ];
+      if (!theirs) return [];
+      return [{ questionId: d.questionId, roundOrder: d.roundOrder, shownAnswer: { value: shownChoice(theirs.answerValue, theirs.shownValue) } }];
     });
+}
+
+/**
+ * Av kararlarını sonuç dökümüne (`results.details_json` biçimi) tahmin olarak işler ve Okuma Skorunu hesaplar.
+ * Skor, o ana kadar avını yapmış oyuncuların kararlarından çıkar (karar yoksa 0).
+ */
+export function scoreCalls<D extends BluffDetail>(details: D[], predictions: BluffPrediction[]) {
+  const all: PredictionResult[] = [];
+  const scored = details.map((d) => ({
+    ...d,
+    predictions: d.answers.flatMap((target) => {
+      const predictor = d.answers.find((a) => a.participantId !== target.participantId);
+      const row = predictor && predictionBy(predictions, predictor.participantId, d.questionId);
+      const truth = readChoice(target.answerValue);
+      const guess = row && isBluffCall(row.bluff_call) ? readChoice(row.predicted_value) : null;
+      if (!predictor || !truth || !guess) return [];
+      const result = compareAnswers("secret_choice", { value: truth }, { value: guess });
+      all.push(result);
+      return [{ predictorId: predictor.participantId, targetId: target.participantId, predictedValue: { value: guess }, result }];
+    }),
+  }));
+  return { details: scored, readingScore: calculateReadingScore(all) };
 }
 
 /** `caller`ın `target`ın cevaplarına verdiği kararlar (yalan bilgisiyle). Karar verilmemiş maddeler atlanır. */
@@ -68,7 +81,7 @@ function calledAnswers(details: BluffDetail[], predictions: BluffPrediction[], c
   });
 }
 
-/** Açılış (oyuncu blöf avını bitirdikten sonra): soru başına döküm ve iki oyuncunun puan/unvanları. */
+/** Açılış (oyuncu blöf avını bitirdikten sonra): soru başına döküm ve iki oyuncunun av puanı. */
 export function revealView(details: BluffDetail[], predictions: BluffPrediction[], meId: string, partnerId: string) {
   const partnerDone = callsDone(predictions, partnerId);
   const myCalls = calledAnswers(details, predictions, meId, partnerId);
@@ -106,14 +119,13 @@ export function revealView(details: BluffDetail[], predictions: BluffPrediction[
       phase: "reveal" as const,
       me: {
         callsDone: true,
-        /** Av puanı: karşı tarafın `total` yalanından `caught` tanesi yakalandı; `falseAlarms` boşa giden "Blöf!" */
+        /** Av puanı: karşı tarafın `total` yalanından `caught` tanesi yakalandı; `falseAlarms` boşa giden "yalan" */
         caught: mine.liesCaught,
         total: mine.liesTotal,
         falseAlarms: mine.doubtedTruths,
         lies: liesOf(meId),
         /** Karşı tarafın yakalayamadığı yalan sayın; o blöf avını yapmadıysa null */
         fooled: partnerCalls ? fooledCount(partnerCalls) : null,
-        titles: titlesFor(myCalls, partnerCalls),
       },
       partner: {
         callsDone: partnerDone,
@@ -122,7 +134,6 @@ export function revealView(details: BluffDetail[], predictions: BluffPrediction[
         falseAlarms: theirs ? theirs.doubtedTruths : null,
         lies: liesOf(partnerId),
         fooled: fooledCount(myCalls),
-        titles: titlesFor(partnerCalls, myCalls),
       },
     },
   };

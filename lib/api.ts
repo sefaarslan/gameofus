@@ -24,7 +24,6 @@ export type ApiErrorCode =
   | "AGE_RESTRICTED"
   | "RESULT_NOT_READY"
   | "LIE_REQUIRED"
-  | "LIE_LIMIT"
   | "AI_MODE_UNSUPPORTED"
   | "RATE_LIMITED"
   | "AI_MOBILE_ONLY"

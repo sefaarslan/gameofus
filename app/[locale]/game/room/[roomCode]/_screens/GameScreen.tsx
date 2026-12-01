@@ -3,11 +3,11 @@
 import { useState, useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { relKey } from "@/lib/relationship";
-import { oppositeChoice, type Choice } from "@/lib/bluff";
-import { BluffIntro, CHOICE_STYLES, FinishStep, LieCard, shouldShowBluffIntro, type MyBluffAnswer, type PlayedAnswer } from "./bluff";
+import { SecretChoiceButtons, type ScChoice } from "./choices";
+import { FinishStep } from "./FinishStep";
+import { ProgressHeader } from "./ProgressHeader";
 
 type QuestionMode = "secret_choice" | "prediction" | "orderline";
-type ScChoice = "yes" | "unsure" | "no";
 
 interface Question {
   roundOrder: number;
@@ -25,12 +25,6 @@ interface GameScreenProps {
   relationshipType?: string | null;
   /** Karşı oyuncunun adı (katıldıktan sonra bilinir); varsa başlıklarda ilişki türü yerine ad kullanılır */
   partnerName?: string | null;
-  /** Blöf modu: her cevapta karşı tarafa başka bir cevap gösterilebilir */
-  isBluff?: boolean;
-  /** Blöf modunda daha önce gönderilen kendi cevapların (sayfa yenilenince) */
-  initialBluffAnswers?: MyBluffAnswer[];
-  /** Blöf modunda sette kullanılabilecek Yalan Kartı sayısı (sunucudan) */
-  lieCards?: number;
   onComplete: () => void;
 }
 
@@ -48,50 +42,6 @@ const MODE_ICONS: Record<QuestionMode, string> = {
   prediction: "timeline",
   orderline: "format_list_numbered",
 };
-
-// ── Secret Choice buttons ────────────────────────────────────────
-function SecretChoiceButtons({
-  selected,
-  onSelect,
-  variant = "answer",
-  binary = false,
-}: {
-  selected: ScChoice | null;
-  onSelect: (v: ScChoice) => void;
-  variant?: "answer" | "prediction";
-  /** Blöf modu: yalnızca Evet / Hayır */
-  binary?: boolean;
-}) {
-  const t = useTranslations("option");
-  const options: ScChoice[] = binary ? ["yes", "no"] : ["yes", "unsure", "no"];
-
-  return (
-    <div className={`grid gap-2 ${binary ? "grid-cols-2" : "grid-cols-3"}`}>
-      {options.map((v) => {
-        const isSelected = selected === v;
-        const style = CHOICE_STYLES[v];
-        return (
-          <button
-            key={v}
-            type="button"
-            onClick={() => onSelect(v)}
-            aria-pressed={isSelected}
-            className={`relative w-full text-center px-2 py-3.5 rounded-2xl border-2 text-body-md font-semibold transition-all flex justify-center items-center ${
-              isSelected
-                ? `${style.border} ${variant === "answer" ? style.answer : style.pred} ${style.text}`
-                : "border-outline-variant/50 bg-surface-container-lowest text-on-surface hover:bg-surface-container-low"
-            }`}
-          >
-            <span>{t(v)}</span>
-            {isSelected && (
-              <span className={`material-symbols-outlined icon-fill absolute top-1 right-1.5 text-sm ${style.text}`}>check_circle</span>
-            )}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 // ── Prediction buttons ────────────────────────────────────────────
 function PredictionButtons({
@@ -221,9 +171,6 @@ export function GameScreen({
   initialIndex,
   relationshipType,
   partnerName,
-  isBluff = false,
-  initialBluffAnswers = [],
-  lieCards = 0,
   onComplete,
 }: GameScreenProps) {
   const t = useTranslations("game");
@@ -240,15 +187,8 @@ export function GameScreen({
   const [leaving, setLeaving] = useState(false);
   const partnerRef = useRef<HTMLDivElement>(null);
   const autoScrolledFor = useRef(-1);
-  // Blöf modu: ilk oyunda kısa tanıtım; bu soruda Yalan Kartı kullanımı ve gönderilmiş kendi cevapların
-  const [showIntro, setShowIntro] = useState(() => isBluff && shouldShowBluffIntro());
-  const [lieOn, setLieOn] = useState(false);
-  const [played, setPlayed] = useState<PlayedAnswer[]>(() =>
-    initialBluffAnswers.map((a) => ({ ...a, questionText: questions.find((q) => q.questionId === a.questionId)?.questionText ?? "" })),
-  );
 
   const question = questions[currentIndex];
-  const isLast = currentIndex === questions.length - 1;
 
   const sortedOptions = question?.options
     ? [...question.options].sort((a, b) => a.sortOrder - b.sortOrder)
@@ -280,7 +220,6 @@ export function GameScreen({
     setCurrentIndex((i) => i + 1);
     setMyAnswer(null);
     setMyPrediction(null);
-    setLieOn(false);
     setError(null);
   }
 
@@ -288,9 +227,6 @@ export function GameScreen({
     if (!canSubmit || !question) return;
     setSubmitting(true);
     setError(null);
-    const answerValue = buildValue(question.mode, myAnswer!);
-    const lying = isBluff && lieOn;
-    const shownValue = lying ? { value: oppositeChoice(myAnswer as Choice) } : null;
 
     try {
       const res = await fetch(`/api/rooms/${roomCode}/submit-turn`, {
@@ -299,26 +235,14 @@ export function GameScreen({
         body: JSON.stringify({
           participantToken,
           questionId: question.questionId,
-          answerValue,
-          ...(lying ? { isLie: true } : {}),
+          answerValue: buildValue(question.mode, myAnswer!),
           predictedValue: buildValue(question.mode, myPrediction!),
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        if (data.error?.code === "LIE_LIMIT") {
-          setLieOn(false);
-          setError(t("bluff.cardsEmpty"));
-          return;
-        }
         setError(data.error?.message ?? t("errorGeneric"));
         return;
-      }
-      if (isBluff) {
-        setPlayed((list) => [
-          ...list.filter((a) => a.questionId !== question.questionId),
-          { questionId: question.questionId, questionText: question.questionText, value: answerValue, shownValue },
-        ]);
       }
       // Kaydedildi geri bildirimi → içerik solar → sonraki soru (ya da sonuç/bekleme) yumuşakça gelir
       const reduce = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -342,9 +266,8 @@ export function GameScreen({
   }, [currentIndex]);
 
   // Kendi cevabın tamamlanınca partner tahmini bölümü ekranın altında kalıyorsa yumuşakça oraya kaydır (soru başına bir kez)
-  // Blöf modunda kaydırılmaz: yalan düğmesi kendi cevabın hemen altında açılır ve gözden kaçmamalı
   useEffect(() => {
-    if (isBluff || !myAnswerComplete || myPredictionComplete) return;
+    if (!myAnswerComplete || myPredictionComplete) return;
     if (autoScrolledFor.current === currentIndex) return;
     autoScrolledFor.current = currentIndex;
     const el = partnerRef.current;
@@ -352,58 +275,23 @@ export function GameScreen({
     if (el.getBoundingClientRect().top < window.innerHeight * 0.5) return; // zaten görünür
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
-  }, [isBluff, myAnswerComplete, myPredictionComplete, currentIndex]);
+  }, [myAnswerComplete, myPredictionComplete, currentIndex]);
 
   // Karşı oyuncunun adı biliniyorsa başlıklarda onu kullan (ek gerektirmeyen kalıplar: Türkçe ünlü uyumu sorunu yok)
   const name = partnerName?.trim() || null;
-  const bluffName = name ?? t("bluff.whoFallback", { rel });
-
-  if (showIntro && question) {
-    return <BluffIntro name={bluffName} lieCards={lieCards} onStart={() => setShowIntro(false)} />;
-  }
 
   if (!question) {
     if (questions.length === 0) return null;
-    return (
-      <FinishStep
-        roomCode={roomCode}
-        participantToken={participantToken}
-        isBluff={isBluff}
-        answers={played}
-        name={bluffName}
-        onComplete={onComplete}
-      />
-    );
+    return <FinishStep roomCode={roomCode} participantToken={participantToken} onComplete={onComplete} />;
   }
 
-  const progress = ((currentIndex + 1) / questions.length) * 100;
-  const liesTold = played.filter((a) => a.shownValue != null).length;
   const yourAnswerNote = name ? t("yourAnswerNoteNamed", { name }) : t("yourAnswerNote", { rel });
-  const partnerGuessTitle = isBluff
-    ? t("bluff.guessTitle", { name: bluffName })
-    : name
-      ? t("partnerGuessNamed", { name })
-      : t("partnerGuess", { rel });
+  const partnerGuessTitle = name ? t("partnerGuessNamed", { name }) : t("partnerGuess", { rel });
   const partnerOrderGuide = name ? t("partnerOrderGuideNamed", { name }) : t("partnerOrderGuide", { rel });
 
   return (
     <div className="min-h-[calc(100vh-73px)] bg-background flex flex-col">
-      {/* Progress bar */}
-      <div className="sticky top-0 md:top-[73px] z-30 bg-surface/90 backdrop-blur-sm px-6 py-3 border-b border-outline-variant/20">
-        <div className="max-w-[720px] mx-auto">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-label-md text-on-surface-variant uppercase tracking-wider">
-              {t("progress", { current: currentIndex + 1, total: questions.length })}
-            </span>
-          </div>
-          <div className="w-full h-1.5 bg-surface-container rounded-full overflow-hidden">
-            <div
-              className="h-full progress-gradient rounded-full transition-all duration-500"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-        </div>
-      </div>
+      <ProgressHeader current={currentIndex + 1} total={questions.length} />
 
       <div
         key={currentIndex}
@@ -412,8 +300,8 @@ export function GameScreen({
         {/* Question */}
         <div className="bg-surface-container-lowest rounded-[24px] p-5 mb-5 shadow-soft-card">
           <span className="inline-flex items-center gap-1.5 bg-primary-container/30 text-primary rounded-full px-3 py-1 mb-3 text-xs font-bold tracking-wide uppercase">
-            <span className="material-symbols-outlined text-sm">{isBluff ? "theater_comedy" : MODE_ICONS[question.mode]}</span>
-            {t("progress", { current: currentIndex + 1, total: questions.length })} · {isBluff ? t("modeBluff") : modeLabels[question.mode]}
+            <span className="material-symbols-outlined text-sm">{MODE_ICONS[question.mode]}</span>
+            {t("progress", { current: currentIndex + 1, total: questions.length })} · {modeLabels[question.mode]}
           </span>
           <h1 className="text-headline-sm md:text-headline-md text-on-surface leading-snug">
             {question.questionText}
@@ -424,7 +312,7 @@ export function GameScreen({
         <div className="glass-card rounded-[24px] p-4 shadow-soft-card relative mb-0">
           <div className="flex items-center gap-2 mb-3 text-primary">
             <span className="material-symbols-outlined text-lg icon-fill">lock</span>
-            <h2 className="text-label-md uppercase tracking-wide">{isBluff ? t("bluff.truthTitle") : `${t("yourAnswer")} — ${yourAnswerNote}`}</h2>
+            <h2 className="text-label-md uppercase tracking-wide">{`${t("yourAnswer")} — ${yourAnswerNote}`}</h2>
           </div>
 
           {question.mode === "secret_choice" && (
@@ -432,18 +320,6 @@ export function GameScreen({
               selected={myAnswer as ScChoice | null}
               onSelect={(v) => setMyAnswer(v)}
               variant="answer"
-              binary={isBluff}
-            />
-          )}
-          {isBluff && question.mode === "secret_choice" && (
-            <LieCard
-              truth={myAnswer as Choice | null}
-              active={lieOn}
-              name={bluffName}
-              used={liesTold}
-              total={lieCards}
-              isLast={isLast}
-              onToggle={() => setLieOn((v) => !v)}
             />
           )}
           {question.mode === "prediction" && sortedOptions && (
@@ -482,7 +358,6 @@ export function GameScreen({
               selected={myPrediction as ScChoice | null}
               onSelect={(v) => setMyPrediction(v)}
               variant="prediction"
-              binary={isBluff}
             />
           )}
           {question.mode === "prediction" && sortedOptions && (

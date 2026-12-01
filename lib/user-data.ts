@@ -79,14 +79,16 @@ export async function loadHistory(userId: string) {
   const bluffReady = (results.data ?? []).filter((r) => bluffRoomIds.has(r.room_id)).map((r) => r.room_id);
   const bluffPending = new Set<string>();
   if (bluffReady.length > 0) {
-    const { data: open, error: openErr } = await supabase
+    // Av kararları tek seferde yazılır: bu oyuncunun kararı olmayan oda "av bekliyor"dur
+    const { data: called, error: calledErr } = await supabase
       .from("predictions")
       .select("room_id")
       .in("room_id", bluffReady)
       .in("predictor_participant_id", myRows.map((p) => p.id))
-      .is("bluff_call", null);
-    if (openErr) throw fail("Oda geçmişi");
-    for (const p of open ?? []) bluffPending.add(p.room_id);
+      .not("bluff_call", "is", null);
+    if (calledErr) throw fail("Oda geçmişi");
+    const done = new Set((called ?? []).map((p) => p.room_id));
+    for (const id of bluffReady) if (!done.has(id)) bluffPending.add(id);
   }
 
   const myByRoom = new Map(myRows.map((p) => [p.room_id, p]));

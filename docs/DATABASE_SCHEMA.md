@@ -190,8 +190,9 @@ hiç yalan söylememiş oyuncunun `complete` isteğinde bir cevabına sonradan y
 `room_id`, `question_id`, `predictor_participant_id`, `target_participant_id`, `predicted_value jsonb`,
 `confidence_level`, `confidence_multiplier` (1/2/3), `locked_at`, `created_at`.
 Constraint: `unique(room_id, question_id, predictor_participant_id, target_participant_id)`.
-`bluff_call text null` (yalnızca blöf; `believe` | `bluff`): tahmin eden oyuncunun o cevaba verdiği blöf avı kararı. Tüm kararlar
-`submit_bluff_calls(p_room, p_caller, p_calls)` ile tek ifadede ve bir kez yazılır (yalnızca service role).
+`bluff_call text null` (yalnızca blöf; `believe` | `bluff`): tahmin eden oyuncunun o cevaba verdiği blöf avı kararı. Blöf odalarında tahmin
+satırları yalnızca avda, tüm sorular için tek `insert` ile bir kez yazılır; `predicted_value` kararın ima ettiği gerçek cevaptır.
+(`submit_bluff_calls` fonksiyonu artık kullanılmıyor.)
 
 ### `results`
 

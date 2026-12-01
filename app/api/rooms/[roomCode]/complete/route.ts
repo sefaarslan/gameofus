@@ -13,8 +13,7 @@ import { compareAnswers, calculateReadingScore } from "@/lib/scoring";
 import { apiError, apiOk } from "@/lib/api";
 import { normalizeRoomCode } from "@/lib/room-code-utils";
 import { denyUnknownRoom, tokenDenied } from "@/lib/room-lookup";
-import { countLies, lieFor } from "@/lib/bluff";
-import { BLUFF_CONFIG } from "@/lib/bluff-config";
+import { lieCountFor, lieFor, pickExactly } from "@/lib/bluff";
 import type { Json } from "@/types/database.types";
 
 type PredictionResult = "correct" | "near" | "miss";
@@ -74,9 +73,9 @@ export async function POST(
     return apiOk({ completed: true, resultReady: room.status === "result_ready" });
   }
 
-  // Blöf modu: tüm sorular cevaplanmış ve sette en az bir yalan olmalı (eksik yalan bu istekte `lieQuestionId` ile verilebilir)
+  // Blöf modu: tüm sorular cevaplanmış olmalı ve yalanlar bu istekte `lieQuestionIds` ile seçilir (sabit sayıda)
   if (isBluff) {
-    const problem = await enforceBluffRules(supabase, room, me.id, (body as Record<string, unknown>).lieQuestionId);
+    const problem = await applyLies(supabase, room, me.id, (body as Record<string, unknown>).lieQuestionIds);
     if (problem) return problem;
   }
 
@@ -114,34 +113,40 @@ export async function POST(
 
 type SupabaseClient = ReturnType<typeof createAdminClient>;
 
-/** Blöf modunda bitirme kuralları. Sorun yoksa null; varsa istemciye dönecek hata yanıtı. */
-async function enforceBluffRules(
+/**
+ * Blöf modunda bitirme: seçilen cevaplar karşı tarafa TERS gösterilir, kalanlar olduğu gibi. Sorun yoksa null; varsa hata yanıtı.
+ * Oyuncunun tüm cevap satırları TEK ifadede yazılır: eşzamanlı iki istek yalan sayısını bozamaz.
+ */
+async function applyLies(
   supabase: SupabaseClient,
   room: { id: string; question_count: number },
   participantId: string,
-  lieQuestionId: unknown,
+  lieQuestionIds: unknown,
 ) {
   const { data, error } = await supabase
     .from("answers")
-    .select("question_id, answer_value, shown_value")
+    .select("question_id, answer_value")
     .eq("room_id", room.id)
     .eq("participant_id", participantId);
   if (error || !data) return apiError("INTERNAL_ERROR", "Cevaplar okunamadı.", 500);
   if (data.length < room.question_count) return apiError("INVALID_PAYLOAD", "Tüm sorular cevaplanmadan oyun bitirilemez.");
-  if (countLies(data.map((a) => ({ shownValue: a.shown_value }))) >= BLUFF_CONFIG.minLies) return null;
 
-  if (lieQuestionId == null) return apiError("LIE_REQUIRED", "En az bir kez yalan söylemelisin.");
-  const target = data.find((a) => a.question_id === lieQuestionId);
-  const lie = target ? lieFor(target.answer_value) : null;
-  if (!target || !lie) return apiError("INVALID_PAYLOAD", "Yalan Kartı bu oyundaki bir cevabında kullanılmalı.");
-  const { error: writeErr } = await supabase
-    .from("answers")
-    .update({ shown_value: lie })
-    .eq("room_id", room.id)
-    .eq("participant_id", participantId)
-    .eq("question_id", target.question_id)
-    .is("shown_value", null);
-  return writeErr ? apiError("INTERNAL_ERROR", "Yalan kaydedilemedi.", 500) : null;
+  const count = lieCountFor(room.question_count);
+  if (lieQuestionIds == null) return apiError("LIE_REQUIRED", `${count} cevabını ters çevirmelisin.`);
+  const lies = pickExactly(lieQuestionIds, count, data.map((a) => a.question_id));
+  if (!lies) return apiError("INVALID_PAYLOAD", `Bu oyundaki cevaplarından tam ${count} farklı soru seçmelisin.`);
+
+  const { error: writeErr } = await supabase.from("answers").upsert(
+    data.map((a) => ({
+      room_id: room.id,
+      participant_id: participantId,
+      question_id: a.question_id,
+      answer_value: a.answer_value,
+      shown_value: lies.has(a.question_id) ? lieFor(a.answer_value) : null,
+    })),
+    { onConflict: "room_id,question_id,participant_id" },
+  );
+  return writeErr ? apiError("INTERNAL_ERROR", "Yalanlar kaydedilemedi.", 500) : null;
 }
 
 /** Sonucu bir kez hesaplayıp yazar (`results.room_id` benzersiz). Başarılıysa (ya da başka istek yazdıysa) true. */
@@ -186,6 +191,9 @@ async function calculateResults(
   if (!answers || !predictions || !roomQuestions) return false;
   if (isBluff && !shown?.data) return false;
 
+  // Blöf modunda sonuç hazırlanırken tahmin yoktur: tahminler blöf avında yazılır ve döküm o an güncellenir
+  const rows = isBluff ? [] : predictions;
+
   const shownMap = new Map<string, Json>(
     (shown?.data ?? []).map((a) => [`${a.participant_id}:${a.question_id}`, a.shown_value]),
   );
@@ -206,7 +214,7 @@ async function calculateResults(
   // Her participant için okuma skoru hesapla
   const participantScores: Record<string, { results: PredictionResult[]; score: number }> = {};
 
-  for (const pred of predictions) {
+  for (const pred of rows) {
     const mode = questionModeMap.get(pred.question_id) ?? "secret_choice";
     const targetAnswer = answerMap.get(`${pred.target_participant_id}:${pred.question_id}`);
     if (!targetAnswer) continue;
@@ -245,7 +253,7 @@ async function calculateResults(
         answerValue: answerMap.get(`${pid}:${questionId}`) ?? null,
         ...(isBluff ? { shownValue: shownMap.get(`${pid}:${questionId}`) ?? null } : {}),
       })),
-      predictions: predictions
+      predictions: rows
         .filter((p) => p.question_id === questionId)
         .map((p) => {
           const targetAnswer = answerMap.get(`${p.target_participant_id}:${questionId}`);

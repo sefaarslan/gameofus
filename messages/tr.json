@@ -163,7 +163,7 @@
       },
       "bluff": {
         "title": "Blöf",
-        "desc": "Evet ya da Hayır de, Yalan Kartı’nla bazı cevaplarını ters göster. Bakalım blöfünü yakalayabilecek mi?",
+        "desc": "Evet ya da Hayır de, sonra birkaç cevabını ters çevir. Bakalım yalanını yakalayabilecek mi?",
         "tag": "Kandır & Yakala"
       }
     },
@@ -234,7 +234,7 @@
       "hint": "Nasıl oynanacak?",
       "popular": "Popüler",
       "new": "Yeni",
-      "bluffHow": "Evet ya da Hayır ile cevapla ve tahmin et. Yalan Kartı'nla bazı cevaplarını ters göster (5 soruda 2, 10 soruda 3 hak; en az 1). Sonunda aynı sayıda “Blöf!” hakkıyla birbirinizin yalanlarını yakalayın."
+      "bluffHow": "Önce sorulara doğru cevap ver, sonra 2 cevabını (10 soruda 3) ters çevir. En sonda birbirinizin yalanlarını bulun."
     },
     "questions": {
       "label": "Soru Sayısı ve Süre",
@@ -396,36 +396,18 @@
     "errorGeneric": "Bir hata oluştu.",
     "errorConnection": "Bağlantı hatası.",
     "modeBluff": "Blöf",
+    "finishing": "Oyunun tamamlanıyor...",
+    "retry": "Tekrar dene",
     "bluff": {
-      "truthTitle": "Gerçek cevabın",
-      "guessTitle": "{name} gerçekte ne der?",
+      "answerTitle": "Doğru cevabın",
+      "answerHint": "Şimdilik doğruyu söyle. Sonunda {count} cevabını ters çevireceksin.",
       "whoFallback": "{rel, select, friend {Kankan} dating {Sevgilin} partner {Eşin} other {Partnerin}}",
-      "cardTitle": "Yalan Kartı",
-      "cardUse": "Dokun: bu cevabın ters görünsün",
-      "cardPickFirst": "Önce cevabını seç",
-      "cardActive": "Kart oynandı",
-      "cardPreview": "{name} “{value}” görecek",
-      "cardUndo": "Geri al",
-      "cardsLeft": "{count} hakkın var",
-      "cardsEmpty": "Yalan Kartların bitti",
-      "cardsEmptyDesc": "Kalan sorularda doğruyu göstereceksin",
-      "cardLast": "Son soru: en az 1 kart kullanmalısın",
-      "finishTitle": "Henüz yalan söylemedin",
-      "finishDesc": "En az 1 Yalan Kartı kullanmalısın. Hangi cevabında kullanacaksın?",
-      "truthLabel": "Gerçeğin: {value}",
-      "finishButton": "Kartı kullan ve bitir",
-      "finishing": "Oyunun tamamlanıyor...",
-      "retry": "Tekrar dene",
-      "intro": {
-        "title": "Blöf nasıl oynanır?",
-        "step1": "Cevabını seç",
-        "step1Desc": "Evet ya da Hayır. Sonra {name} ne der, tahmin et.",
-        "step2": "İstersen yalan söyle",
-        "step2Desc": "Bu sette {count} Yalan Kartın var. Soruyu sen seç; en az birini kullan.",
-        "step3": "Sonunda onun yalanını yakala",
-        "step3Desc": "İkiniz de bitirince {count} “Blöf!” hakkınla {name} nerede yalan söyledi, bul.",
-        "start": "Başlayalım"
-      }
+      "pickTitle": "Yalanını seç",
+      "pickSubtitle": "{count} cevabını ters çevir. {name} onları ters görecek.",
+      "pickWillSee": "{name} “{value}” görecek",
+      "counter": "{selected}/{count} seçildi",
+      "pickSubmit": "Gönder ve bitir",
+      "sending": "Gönderiliyor..."
     }
   },
   "option": {
@@ -478,62 +460,31 @@
     "partnerRealAnswer": "gerçek cevabı",
     "partnerFallback": "{rel, select, friend {Kanka} dating {Sevgili} partner {Eş} other {Partner}}",
     "bluff": {
-      "callTitle": "Blöf avı",
-      "callSubtitle": "{name} nerede yalan söyledi? {count} “Blöf!” hakkın var.",
+      "huntTitle": "{name} nerede yalan söyledi?",
+      "huntSubtitle": "Cevaplarından {count} tanesi yalan. Bul.",
       "says": "{name} diyor ki",
-      "yourGuess": "Senin tahminin: {value}",
-      "bluff": "Blöf!",
-      "submit": "Avı bitir",
+      "lie": "Yalan!",
+      "counter": "{selected}/{count} seçildi",
+      "open": "Cevapları aç",
       "sending": "Gönderiliyor...",
-      "revealStep": "Açılış {current}/{total}",
-      "youBelieved": "Sen inandın",
-      "youDoubted": "Sen “Blöf!” dedin",
-      "caughtLie": "Yalanı yakaladın!",
-      "fooledByLie": "Ama yalan söylüyordu!",
-      "truthBelieved": "Doğruyu söylüyordu",
-      "truthDoubted": "Oysa doğruyu söylüyordu",
-      "truthWas": "Gerçek cevabı: {value}",
-      "yourLie": "Sen “{value}” dedin (yalan)",
-      "yourTruth": "Sen “{value}” dedin (doğru)",
-      "partnerBelieved": "{name} inandı",
-      "partnerDoubted": "{name} “Blöf!” dedi",
-      "partnerPending": "{name} henüz blöf avını yapmadı",
-      "next": "Sıradaki",
-      "skip": "Hepsini geç",
-      "seeResults": "Sonuçları gör",
-      "summaryTitle": "Blöf karnesi",
-      "breakdown": "Blöf dökümü",
-      "caughtLabel": "Blöf avın",
-      "caughtDesc": "yalan yakaladın",
-      "fooledLabel": "Kandırma",
-      "fooledDesc": "yalanına {name} inandı",
-      "partnerRow": "{name} yalanlarının {caught}/{total} tanesini yakaladı · {count, plural, =0 {seni hiç kandıramadı} other {seni # kez kandırdı}}",
-      "titles": {
-        "lie_detector": {
-          "name": "Yalan Dedektörü",
-          "desc": "Bütün yalanları yakaladı"
-        },
-        "poker_face": {
-          "name": "Poker Face",
-          "desc": "Hiçbir yalanı yakalanmadı"
-        },
-        "too_skeptical": {
-          "name": "Fazla Şüpheci",
-          "desc": "Doğrulara bile inanmadı"
-        },
-        "pure_heart": {
-          "name": "Saf Kalp",
-          "desc": "Hiçbir yalanı yakalayamadı"
-        }
-      },
-      "toFinale": "Sonucu patlat",
-      "finaleTitle": "Blöf avı bitti!",
-      "finaleFooled": "{count, plural, =0 {{name} hiçbir yalanına inanmadı} other {{name} senin {lies} yalanından # tanesine inandı}}",
-      "accuse": "Blöf de",
-      "accused": "Blöf! dedin · geri al",
-      "pickOne": "En az 1, en çok {count} cevap seç",
-      "rightsLeft": "{count, plural, =0 {Hakların doldu} other {# hakkın kaldı}}",
-      "falseAlarms": "{count, plural, =0 {Boşa giden “Blöf!” yok} other {# doğruya boşuna “Blöf!” dedin}}"
+      "scoreTitle": "Yalan avı",
+      "you": "Sen",
+      "caughtDesc": "yalan yakalandı",
+      "win": "Bu turu sen aldın!",
+      "lose": "Bu turu {name} aldı!",
+      "tie": "Berabere!",
+      "partnerPending": "{name} henüz avını yapmadı",
+      "theirAnswers": "{name} ne söyledi?",
+      "caughtIt": "Yakaladın!",
+      "missedLie": "Yalandı, kaçırdın",
+      "wasTruth": "Doğruyu söylemişti",
+      "truthNeutral": "Doğruydu",
+      "truthWas": "Aslında: {value}",
+      "yourLies": "Senin yalanların",
+      "youSaid": "“{shown}” dedin · gerçek: {truth}",
+      "partnerCaughtYou": "{name} yakaladı",
+      "partnerFell": "{name} inandı",
+      "partnerNotYet": "{name} henüz bakmadı"
     }
   },
   "error": {
@@ -598,7 +549,7 @@
           },
           {
             "name": "Blöf",
-            "text": "Evet ya da Hayır ile cevapla ve tahmin et, Yalan Kartı'nla en az bir cevabını ters göster. Sonunda sınırlı “Blöf!” hakkınla karşındakinin yalanlarını yakala."
+            "text": "Evet ya da Hayır ile doğruyu cevapla, sonra birkaç cevabını ters çevir. İkiniz de bitirince karşındakinin yalanlarını bul."
           },
           {
             "name": "Red Flag Mayın Tarlası",
