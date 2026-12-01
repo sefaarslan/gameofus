@@ -1,7 +1,7 @@
 // Solo AI analiz birim testleri (ağ ve veritabanı yok; test sağlayıcısı "fake"):  node --no-warnings scripts/test-ai-solo.mjs
 import { readFileSync } from "node:fs";
 import { getSoloAdapter, hasSoloAdapter, registerSoloAdapter, UnknownGameTypeError } from "../lib/ai/solo/registry.ts";
-import { redFlagAdapter, profileKindOf, questionCardIndexes } from "../lib/ai/solo/red-flag.ts";
+import { redFlagAdapter, profileKindOf, questionCardIndexes, overviewOf } from "../lib/ai/solo/red-flag.ts";
 import { assembleEnvelope, fakeValidOutput, outputJsonSchema, outputSchema } from "../lib/ai/solo/envelope.ts";
 import { SOLO_PROMPT_VERSION, buildSoloMessages } from "../lib/ai/solo/prompt.ts";
 import { generateSoloAnalysis, isSoloSoftIssue, validateSolo } from "../lib/ai/solo/generate.ts";
@@ -37,7 +37,7 @@ let r = await generateSoloAnalysis(fakeGame, { note: "x" }, "en", { provider: "f
 ok(r.content.gameType === "fake_game" && r.content.sections.map((s) => s.id).join() === "story,tags" && r.content.sections[0].kind === "text" && r.content.sections[0].title === "Story", "genel boru hattı sahte oyunla çalışır: zarf + yerelleştirilmiş başlık (yeni oyun için route/şema değişmez)");
 const routeSrc = readFileSync("app/api/solo/[sessionId]/ai-analysis/route.ts", "utf8");
 ok(!/red_flag|redFlag|red-flag/i.test(routeSrc), "route dosyasında oyuna özel hiçbir şey yok (yalnızca registry)");
-ok(SOLO_PROMPT_VERSION === "solo-v1.2", "prompt sürümü solo-v1.2");
+ok(SOLO_PROMPT_VERSION === "solo-v1.3", "prompt sürümü solo-v1.3");
 
 // ── Red Flag digest: 5 profil ─────────────────────────────────────────────────
 const dig = (profile, over = {}) => { const { session, input } = buildFakeSolo({ profile, ...over }); return { session, input, d: redFlagAdapter.buildDigest(session, input) }; };
@@ -84,6 +84,10 @@ for (const p of Object.keys(PROFILES)) {
   const listed = new Set(x.listCards.map((c) => c.scenario));
   ok(x.questionCards.length >= 2 && x.questionCards.every((c) => !listed.has(c.scenario)) && listed.size + x.questionCards.length === 9 && [...x.listCards, ...x.questionCards].every((c) => !("use" in c)), `${p}: soru kartları liste kartlarıyla çakışmaz`);
 }
+const ov = overviewOf([{ theme: "trust", green: 1, yellow: 0, red: 1 }, { theme: "respect", green: 0, yellow: 0, red: 2 }, { theme: "money", green: 2, yellow: 0, red: 0 }, { theme: "jealousy", green: 0, yellow: 2, red: 0 }, { theme: "communication", green: 1, yellow: 2, red: 0 }]);
+ok(ov.mixedOn.join() === "trust" && ov.firmOn.join() === "respect" && ov.relaxedOn.join() === "money" && ov.undecidedOn.join() === "jealousy,communication", "tema tablosu: karışık / net / rahat / kararsız");
+ok(Object.keys(sent.overview).every((k) => sent.overview[k].length > 0) && !("themes" in sent) && !("mixedThemes" in sent), "yükte yalnızca dolu gruplar var; tema sayıları ve kart bazlı özet kaynağı yok");
+ok(/ONLY from "overview"/.test(msgs[0].content), "prompt: özet yalnızca tema tablosundan");
 ok(/"listCards"/.test(msgs[0].content) && /"questionCards"/.test(msgs[0].content) && !/use is/.test(msgs[0].content), "prompt iki listeyi anlatıyor");
 
 // ── Zarf ve şema ──────────────────────────────────────────────────────────────
@@ -127,7 +131,7 @@ ok(!V({ summary: "Burcunun etkisi var." }).ok, "burç/astroloji sözcüğü redd
 // ── Üretim boru hattı (test sağlayıcısı) ──────────────────────────────────────
 const base = { provider: "fake", strictSchema: false };
 r = await generateSoloAnalysis(redFlagAdapter, mx, "tr", { ...base, model: "ok" });
-ok(r.meta.attempts === 1 && r.meta.promptVersion === "solo-v1.2" && r.content.sections.length >= 2 && r.content.gameType === "red_flag", "geçerli çıktı ilk denemede kabul, prompt sürümü kayıtlı");
+ok(r.meta.attempts === 1 && r.meta.promptVersion === "solo-v1.3" && r.content.sections.length >= 2 && r.content.gameType === "red_flag", "geçerli çıktı ilk denemede kabul, prompt sürümü kayıtlı");
 r = await generateSoloAnalysis(redFlagAdapter, mx, "tr", { ...base, model: "repairable" });
 ok(r.meta.attempts === 2, "bozuk çıktı bir kez düzeltilir");
 r = await generateSoloAnalysis(redFlagAdapter, mx, "tr", { ...base, model: "cliche" });

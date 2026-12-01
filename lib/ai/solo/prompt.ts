@@ -1,4 +1,4 @@
-// Solo analiz prompt'u (sürüm `solo-v1.2`: her kart tek yerde, liste ve soru kartları ayrı gider; özet yalnızca büyük resim): oyundan bağımsız ortak kurallar + adaptörün oyuna özel yönergeleri + bölüm şeması.
+// Solo analiz prompt'u (sürüm `solo-v1.3`: her kart tek yerde, liste ve soru kartları ayrı gider; özet yalnızca `overview` tema tablosundan): oyundan bağımsız ortak kurallar + adaptörün oyuna özel yönergeleri + bölüm şeması.
 // Oda yorumuyla aynı ilkeler (v2.2'de öğrenilenler): hesap kodda, model yorumlar; her iddia veriye dayanır; birebir alıntı; tutarlı hitap;
 // skora/dağılıma bağlı dürüst ton; veri ve talimat ayrımı.
 
@@ -6,7 +6,7 @@ import type { ChatMessage } from "../provider.ts";
 import type { Locale } from "../digest.ts";
 import type { SoloAdapter } from "./types.ts";
 
-export const SOLO_PROMPT_VERSION = "solo-v1.2";
+export const SOLO_PROMPT_VERSION = "solo-v1.3";
 
 const LANGUAGE_NAME: Record<Locale, string> = { tr: "Turkish", en: "English", es: "Spanish" };
 
@@ -35,7 +35,7 @@ export function buildSoloMessages<D>(adapter: SoloAdapter<unknown, D>, digest: D
   const outputSpec = [
     'Output a single JSON object with exactly these fields, all text in {LANGUAGE}:',
     '- "headline": one catchy, warm sentence (about 12 words at most) that matches the profile; no verdicts.',
-    '- "summary": 2 sentences (3 at most), the big picture ONLY: which themes the choices cluster in, in plain words, mentioning only the colours that actually occur. Do NOT describe individual cards or scenarios; the sections below do that.',
+    '- "summary": 2 sentences (3 at most), built ONLY from "overview": name the themes in plain words and say where the player is relaxed, firm, undecided or mixed. Mention only the groups that appear in "overview". "mixedOn" means that within the same theme the player is relaxed about some situations and firm about others: say exactly that, never "undecided". "undecidedOn" is the only group that means undecided. Never mention a specific situation, scenario or card (not even in other words): the sections below do that.',
     ...adapter.sections.map((s) => {
       const size =
         s.kind === "text"

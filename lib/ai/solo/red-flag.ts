@@ -48,6 +48,27 @@ export interface RedFlagDigest {
   themes: Array<{ theme: string; green: number; yellow: number; red: number }>;
   /** Hem Green hem Red içeren temalar: en ilginç karşıtlıklar */
   mixedThemes: string[];
+  /** Özetin tek kaynağı: temalar rahat / net / kararsız / karışık diye gruplanır (özet tek tek kartları anlatmasın) */
+  overview: Overview;
+}
+
+export interface Overview {
+  relaxedOn: string[];
+  firmOn: string[];
+  undecidedOn: string[];
+  mixedOn: string[];
+}
+
+/** Tema başına baskın tutum: Green+Red birlikteyse karışık; yalnızca Red varsa net; baskın Green rahat; aksi halde kararsız. */
+export function overviewOf(themes: Array<{ theme: string; green: number; yellow: number; red: number }>): Overview {
+  const out: Overview = { relaxedOn: [], firmOn: [], undecidedOn: [], mixedOn: [] };
+  for (const t of themes) {
+    if (t.green > 0 && t.red > 0) out.mixedOn.push(t.theme);
+    else if (t.red > 0) out.firmOn.push(t.theme);
+    else if (t.green >= t.yellow && t.green > 0) out.relaxedOn.push(t.theme);
+    else out.undecidedOn.push(t.theme);
+  }
+  return out;
 }
 
 export function profileKindOf(c: Record<Flag, number>): ProfileKind {
@@ -107,7 +128,7 @@ const PROFILE_NOTES: Record<ProfileKind, string> = {
   mostly_yellow:
     "PROFILE: mostly 'it depends'. Contextual and thoughtful; use the few green or red cards as anchors and ask what tips the rest.",
   mixed:
-    "PROFILE: a mix. Say in which themes the player is relaxed and in which firm (use the theme summary). Themes that contain BOTH a green and a red card are the most interesting contrast.",
+    "PROFILE: a mix. Say in which themes the player is relaxed and in which firm (use 'overview'). Themes that contain BOTH a green and a red card are the most interesting contrast.",
 };
 
 function isCompleted(session: SoloSessionRow): boolean {
@@ -195,6 +216,7 @@ export const redFlagAdapter: SoloAdapter<RedFlagInput, RedFlagDigest> = {
       cards: cards.map((c, i) => ({ ...c, use: forQuestions.has(i) ? ("question" as const) : ("list" as const) })),
       themes: [...themes.values()],
       mixedThemes,
+      overview: overviewOf([...themes.values()]),
     };
   },
 
@@ -206,10 +228,10 @@ export const redFlagAdapter: SoloAdapter<RedFlagInput, RedFlagDigest> = {
       counts: d.counts,
       tolerance: d.tolerance,
       profile: d.profile,
+      // Boş gruplar gönderilmez (özet olmayan bir tutumdan söz etmesin)
+      overview: Object.fromEntries(Object.entries(d.overview).filter(([, v]) => v.length > 0)),
       listCards: cards("list"),
       questionCards: cards("question"),
-      themes: d.themes,
-      ...(d.mixedThemes.length ? { mixedThemes: d.mixedThemes } : {}),
     };
   },
 
@@ -221,7 +243,7 @@ export const redFlagAdapter: SoloAdapter<RedFlagInput, RedFlagDigest> = {
     return [
       "GAME: \"Red Flag Minefield\". The player saw 9 situations and marked each one as GREEN (fine with me), YELLOW (it depends) or RED (red flag). There is NO right answer: the result is only a tolerance profile built from these choices.",
       context,
-      'The payload splits the 9 cards (scenario text, theme, the player\'s flag) into two lists that never overlap: "listCards" are told ONLY in the colour sections, "questionCards" ONLY in "self_questions". It also has "counts" (all 9 cards), "tolerance" (0-100, for you only: never write it as a number) and "profile".',
+      'The payload splits the 9 cards (scenario text, theme, the player\'s flag) into two lists that never overlap: "listCards" are told ONLY in the colour sections, "questionCards" ONLY in "self_questions". It also has "overview" (themes grouped as relaxedOn / firmOn / undecidedOn / mixedOn: the only source for the summary), "counts" (all 9 cards), "tolerance" (0-100, for you only: never write it as a number) and "profile".',
       PROFILE_NOTES[d.profile],
       "SENSITIVE: some scenarios touch control, humiliation, pressure, harassment or violence. Never joke about them. If the player marked such a situation GREEN, you may add at most one gentle, non-judgmental line (in \"gray_areas\" or in a self-question) saying it can be worth a second look, perhaps with someone they trust. Never alarm, never judge, never diagnose.",
     ].join("\n");
