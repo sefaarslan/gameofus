@@ -181,8 +181,8 @@ export function qualityIssues(
   }
 
   // Tekrar kuralları (v2.4): özet büyük resimdir; sohbet sorusu iki cevabı yeniden anlatmaz.
-  if (sentenceCount(c.summary) > 4 || quotedSegments(c.summary).length > 0) {
-    issues.push("Keep the summary to 2 or 3 sentences about the big picture, without quotations or individual answers; the lists tell the details.");
+  if (sentenceCount(c.summary) > 7 || quotedSegments(c.summary).length > 0) {
+    issues.push("Keep the summary to two short paragraphs (2 + 3-4 sentences) about the big picture, without quotations or individual answers; the lists tell the details.");
   }
   if (playerNames.length === 2 && playerNames.every((n) => n.trim())) {
     const named = (t: string, n: string) => new RegExp(`(?<!\\p{L})${n.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\p{L})`, "u").test(t);

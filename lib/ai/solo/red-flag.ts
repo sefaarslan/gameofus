@@ -142,6 +142,15 @@ export const redFlagAdapter: SoloAdapter<RedFlagInput, RedFlagDigest> = {
 
   sections: [
     {
+      id: "common_thread",
+      kind: "text",
+      min: 0,
+      max: 0,
+      titles: { tr: "Seçimlerini birleştiren çizgi", en: "What ties your choices together", es: "Lo que une tus decisiones" },
+      instruction:
+        "One paragraph of 3 or 4 sentences about what ties the player's choices together across ALL nine cards: the line that seems to separate what they accept from what they do not. Find that line in THESE cards: compare the green cards with the red ones (and the yellow ones) and name what the reds share that the greens lack. Every distinction you name must be visible in at least two of these cards; never borrow a distinction (such as a one-off versus a habit) that the cards do not show. Base it only on the flags they chose and say it as an observation about these choices (\"your choices suggest\", \"it seems\"), never as a personality trait or a cause from their past. Do not retell or list cards; you may refer to a kind of situation in a few general words. Do not repeat the summary.",
+    },
+    {
       id: "green_zone",
       kind: "bullets",
       min: 0,

@@ -11,12 +11,12 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 
 /** Bölümden Zod doğrulayıcısı. Eleman sayısı üst sınırı (`max`) ve alt sınırı (`min`) burada zorlanır. */
 function sectionSchema(s: SectionSpec) {
-  if (s.kind === "text") return text(700);
+  if (s.kind === "text") return text(1000);
   return z.array(text(s.kind === "questions" ? 220 : 300)).min(s.min).max(s.max);
 }
 
 export function outputSchema(sections: SectionSpec[]) {
-  const shape: Record<string, z.ZodTypeAny> = { headline: text(140), summary: text(900) };
+  const shape: Record<string, z.ZodTypeAny> = { headline: text(140), summary: text(1100) };
   for (const s of sections) shape[s.id] = sectionSchema(s);
   return z.object(shape).strict();
 }

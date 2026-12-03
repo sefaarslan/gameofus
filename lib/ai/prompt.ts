@@ -13,12 +13,13 @@
 // uzunluk malzemeye göre, her madde tek anlaşılır cümle (konu + ne oldu; "yeni fikir" ya da zorunlu espri istemek uydurmaya,
 // konunun kaybolmasına ve karakter yakıştırmasına yol açtı),
 // sohbet soruları aynı durumda bir adım ileri gider.
+// v2.5 (özet çok kısaydı): özet iki paragraf; ikincisi bu turu birleştiren örüntüyü anlatır (tek tek cevap yok).
 
 import type { ChatMessage } from "./provider.ts";
 import { PLAN_SECTIONS } from "./digest.ts";
 import type { CommentaryDigest, Fact, Locale, PlanSection } from "./digest.ts";
 
-export const PROMPT_VERSION = "v2.4";
+export const PROMPT_VERSION = "v2.5";
 
 const LANGUAGE_NAME: Record<Locale, string> = {
   tr: "Turkish",
@@ -68,7 +69,7 @@ Rules:
 
 Output a single JSON object with exactly these fields, all text in {LANGUAGE}:
 - "headline": one catchy sentence (about 15 words at most) that MATCHES the score band described in TONE. It must never contradict the numbers and must never describe a difference as a shortcoming.
-- "summary": 2 sentences (3 at most), the big picture ONLY, with no closing sentence about what it all means. The first says honestly, in words, how the guessing went (matching the score band, no numbers). Then say in which AREAS you met and in which you went different ways this round (from "overview", in plain {LANGUAGE} words). No individual answers, no option texts, no quotation marks: the lists below tell the details. Address both of you ("you"), not by name.
+- "summary": two short paragraphs separated by one blank line ("\\n\\n"). Paragraph 1, 2 sentences: honestly, in words, how the guessing went (matching the score band, no numbers), then in which AREAS you met and in which you went different ways this round (from "overview", in plain {LANGUAGE} words). Paragraph 2, 3 or 4 sentences: what ties this round together, the pattern behind where you meet and where you part. Every claim in it needs support in the payload: say the misses cluster in one area only if "patterns" or the plan facts show it; say you are more alike than your guesses suggest only if a "same_answer_wrong_guess" fact exists; say one of you read the other better only if "summary.betterReader" is a name (a name is allowed only for that). When there is little to say, write 2 sentences rather than invent. Say it as an observation about this game, never as a verdict on the relationship or a personality trait. No individual answers, no option texts and no quotation marks anywhere in the summary: the lists below tell the details. Address both of you ("you").
 - "strengths": from plan.strengths, one sentence each: what clicked in that moment.
 - "blindSpots": from plan.blindSpots, one sentence each, framed as curiosity, never as a warning or accusation. When the fact contains a wrong guess ("missed_guess", "same_answer_wrong_guess"), that surprise is the point: say who expected what instead. For "biggest_difference" the surprise is the gap itself. At most ONE item in this list may add a simple, realistic suggestion.
 - "conversationStarters": item i is ONE question (one question mark, under 25 words) about plan.conversationStarters[i].topic and nothing else. Never borrow the topic of a "strengths" or "blindSpots" item. Name that situation in a few words, then go one step further than the game did: ask for a real memory, the reason behind a choice, or what would change an answer. Never just repeat the topic question, never move to an unrelated topic or a fantasy, do not name both players, and give each question a different angle and ending.`;

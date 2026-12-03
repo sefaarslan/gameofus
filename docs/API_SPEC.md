@@ -574,7 +574,7 @@ JWT → `401 UNAUTHORIZED`; geçerli JWT ama bu odanın katılımcısı değil, 
   `{ type:"solo", sessionId, gameType, pack, headline, createdAt }` (solo analiz, bkz. §10d). Yalnızca kullanıcının SATIN ALDIĞI `ready`
   kayıtlar (partnerin aldıkları çıkmaz). `type` alanı geriye dönük uyumludur (eski istemci yok sayar; oda satırları aynı alanları taşır). JWT'siz `401`.
 
-`content` biçimi (oda dilinde, `rooms.locale`): `{ headline: string, summary: string, strengths: string[1..3], blindSpots: string[1..3], conversationStarters: string[1..3] }`. **Madde sayısı sabit değildir** (prompt v2.4): odadaki olgu sayısına göre değişir, istemci diziyi olduğu kadar çizer. `summary` 2-3 cümlelik genel tablodur.
+`content` biçimi (oda dilinde, `rooms.locale`): `{ headline: string, summary: string, strengths: string[1..3], blindSpots: string[1..3], conversationStarters: string[1..3] }`. **Madde sayısı sabit değildir** (prompt v2.4): odadaki olgu sayısına göre değişir, istemci diziyi olduğu kadar çizer. `summary` iki kısa paragraftır, aralarında boş satır (`\n\n`) vardır (prompt v2.5).
 `awards` alanı **kaldırıldı** (prompt v2.3, 2026-11-28; istemci hiç göstermiyordu): yeni yorumlarda yoktur, eski kayıtlarda kalabilir ve yok sayılmalıdır. Ton v2.0'dan itibaren daha eğlenceli ve somuttur; uzunluk sınırları: headline ≤ 180, summary ≤ 1400, strengths/blindSpots ≤ 420/460, conversationStarters ≤ 300 karakter.
 Sıralama (orderline) sorularında olgular "cevap" değil "sıralama" olarak anlatılır (1 = en önemli).
 Sunucu Zod ile doğrular; yüzde, soru numarası ve JSON kırıntısı gibi içerik kuralları da denetlenir.
@@ -623,7 +623,7 @@ Oturum yok, başkasının oturumu ya da anonim web oturumu (`user_id` boş) → 
 
 **Modele giden veri (Red Flag):** set kategorisi (arkadaşlık/sevgili), 9 kartın senaryo metni (herkese açık içerik) + tema + seçilen bayrak, kodda hesaplanmış sayılar
 (Green/Yellow/Red adedi, tolerans, profil türü). Ad, cinsiyet, doğum tarihi, e-posta, kimlikler GİTMEZ; solo AI'a cinsiyet gitmez (CLAUDE.md §9). Prompt sürümü
-`solo-v1.3` (`ai_solo_analyses.prompt_version`).
+`solo-v1.4` (`ai_solo_analyses.prompt_version`). Red Flag zarfının ilk bölümü `common_thread` (`kind: "text"`, seçimleri birleştiren örüntü paragrafı); eski kayıtlarda yoktur.
 
 **Saklama:** analiz oturuma bağlıdır; oturum silinince (90 günlük temizlik, hesap silme) ve satın alan kullanıcı silinince analiz de silinir (cascade).
 Migration: `20260617000000_ai_solo_analysis.sql`.

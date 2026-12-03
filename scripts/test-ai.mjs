@@ -229,7 +229,8 @@ ok(pl.plan.conversationStarters.length > 0 && pl.plan.conversationStarters.every
 ok([...pl.plan.strengths, ...pl.plan.blindSpots].every((f) => f.sentence && !("theme" in f) && !("n" in f)), "olgularda cümle var, tema adı yok");
 const sys = buildMessages(highD)[0].content;
 ok(PLAN_SECTIONS.every((k) => sys.includes(`"${k}" ${itemCount(highD, k)}`)) && /SHORT AND CLEAR/.test(sys) && /YES\/NO ACCURACY/.test(sys) && !/Every sentence must carry a concrete detail/.test(sys), "prompt: madde sayıları, kısa-doğru kuralı; her cümlede olgu zorunluluğu kalktı");
-ok(qualityIssues({ ...valid, summary: "Bir. İki. Üç. Dört. Beş." }, [], "tr").length === 1 && qualityIssues({ ...valid, summary: "Bir. İki. Üç." }, [], "tr").length === 0, "uzun özet yakalanır");
+ok(qualityIssues({ ...valid, summary: "Bir. İki. Üç. Dört. Beş. Altı. Yedi. Sekiz." }, [], "tr").length === 1 && qualityIssues({ ...valid, summary: "Bir. İki.\n\nÜç. Dört. Beş. Altı." }, [], "tr").length === 0, "çok uzun özet yakalanır, iki paragraflık özet geçer");
+ok(/two short paragraphs/.test(buildMessages(highD)[0].content), "prompt: iki paragraflık özet");
 ok(qualityIssues({ ...valid, summary: 'Siz "Evet" dediniz' }, [], "tr").length === 1 && qualityIssues({ ...valid, summary: 'Siz "Gün boyu sık sık yazışırız" dediniz' }, [], "tr").length === 1, "özette cevap alıntısı (kısa olsa da) yakalanır");
 const starter = (q1) => qualityIssues({ ...valid, conversationStarters: [q1] }, ["Deniz", "Elif"], "tr");
 ok(starter("Deniz plajı, Elif dağı seçti; hanginiz haklı?").length === 1, "iki adı da anan sohbet sorusu (cevap tekrarı) yakalanır");

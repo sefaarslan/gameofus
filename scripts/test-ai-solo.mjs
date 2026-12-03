@@ -37,7 +37,7 @@ let r = await generateSoloAnalysis(fakeGame, { note: "x" }, "en", { provider: "f
 ok(r.content.gameType === "fake_game" && r.content.sections.map((s) => s.id).join() === "story,tags" && r.content.sections[0].kind === "text" && r.content.sections[0].title === "Story", "genel boru hattı sahte oyunla çalışır: zarf + yerelleştirilmiş başlık (yeni oyun için route/şema değişmez)");
 const routeSrc = readFileSync("app/api/solo/[sessionId]/ai-analysis/route.ts", "utf8");
 ok(!/red_flag|redFlag|red-flag/i.test(routeSrc), "route dosyasında oyuna özel hiçbir şey yok (yalnızca registry)");
-ok(SOLO_PROMPT_VERSION === "solo-v1.3", "prompt sürümü solo-v1.3");
+ok(SOLO_PROMPT_VERSION === "solo-v1.4", "prompt sürümü solo-v1.4");
 
 // ── Red Flag digest: 5 profil ─────────────────────────────────────────────────
 const dig = (profile, over = {}) => { const { session, input } = buildFakeSolo({ profile, ...over }); return { session, input, d: redFlagAdapter.buildDigest(session, input) }; };
@@ -93,16 +93,18 @@ ok(/"listCards"/.test(msgs[0].content) && /"questionCards"/.test(msgs[0].content
 // ── Zarf ve şema ──────────────────────────────────────────────────────────────
 const secs = redFlagAdapter.sections;
 const js = outputJsonSchema(secs);
-ok(js.name === "solo_analysis" && js.schema.additionalProperties === false && js.schema.required.join() === "headline,summary,green_zone,red_lines,gray_areas,self_questions", "JSON şeması strict: tüm alanlar zorunlu, ek alan yok");
-const good = { headline: "Başlık", summary: "Özet.", green_zone: ["a"], red_lines: [], gray_areas: ["b"], self_questions: ["Soru bir?", "Soru iki?"] };
+ok(js.name === "solo_analysis" && js.schema.additionalProperties === false && js.schema.required.join() === "headline,summary,common_thread,green_zone,red_lines,gray_areas,self_questions", "JSON şeması strict: tüm alanlar zorunlu, ek alan yok");
+const good = { headline: "Başlık", summary: "Özet.", common_thread: "Seçimlerin bir çizgide birleşiyor.", green_zone: ["a"], red_lines: [], gray_areas: ["b"], self_questions: ["Soru bir?", "Soru iki?"] };
 ok(outputSchema(secs).safeParse(good).success, "geçerli çıktı Zod'dan geçer");
 ok(!outputSchema(secs).safeParse({ ...good, self_questions: ["tek"] }).success, "self_questions en az 2");
 ok(!outputSchema(secs).safeParse({ ...good, green_zone: ["1", "2", "3", "4"] }).success, "üst sınır (≤ 3) şemada zorlanır");
 ok(!outputSchema(secs).safeParse({ ...good, extra: 1 }).success, "fazladan alan reddedilir");
 const env = assembleEnvelope(redFlagAdapter, "tr", good);
-ok(env.gameType === "red_flag" && env.sections.map((s) => s.id).join() === "green_zone,gray_areas,self_questions", "zarf: boş bölüm (red_lines) dahil edilmez, sıra korunur");
-ok(env.sections[0].title === "Rahat bölgen" && assembleEnvelope(redFlagAdapter, "en", good).sections[0].title === "Your comfort zone" && assembleEnvelope(redFlagAdapter, "es", good).sections[2].title === "Pregúntate", "başlıklar sunucuda oturum diline göre (tr/en/es)");
-ok(env.sections[2].kind === "questions" && env.sections[0].kind === "bullets" && Array.isArray(env.sections[2].items), "bölüm türleri (kind) ve items");
+ok(env.gameType === "red_flag" && env.sections.map((s) => s.id).join() === "common_thread,green_zone,gray_areas,self_questions", "zarf: boş bölüm (red_lines) dahil edilmez, sıra korunur");
+ok(env.sections[1].title === "Rahat bölgen" && assembleEnvelope(redFlagAdapter, "en", good).sections[1].title === "Your comfort zone" && assembleEnvelope(redFlagAdapter, "es", good).sections[3].title === "Pregúntate" && env.sections[0].title === "Seçimlerini birleştiren çizgi", "başlıklar sunucuda oturum diline göre (tr/en/es)");
+ok(env.sections[3].kind === "questions" && env.sections[1].kind === "bullets" && Array.isArray(env.sections[3].items) && env.sections[0].kind === "text" && env.sections[0].text === good.common_thread, "bölüm türleri (kind), items ve paragraf (text)");
+ok(!outputSchema(secs).safeParse({ ...good, common_thread: "" }).success, "örüntü paragrafı boş olamaz");
+ok(/common_thread/.test(buildSoloMessages(redFlagAdapter, mx, "tr")[0].content) && /4 or 5 sentences/.test(buildSoloMessages(redFlagAdapter, mx, "tr")[0].content), "prompt: 4-5 cümlelik özet ve örüntü paragrafı");
 const norm = redFlagAdapter.normalize({ ...good, red_lines: ["uydurma"], green_zone: ["uydurma"] }, { counts: { green: 0, yellow: 2, red: 0 } });
 ok(norm.red_lines.length === 0 && norm.green_zone.length === 0 && norm.gray_areas.length === 1, "normalize: kartı olmayan bayrak bölümü boşaltılır (kırmızı yoksa red_lines yok)");
 
@@ -112,7 +114,8 @@ const quote = mx.cards[0].scenario;
 ok(V({}).ok === true, "temiz çıktı geçer");
 const clamped = V({ gray_areas: ["bir", "iki", "üç", "dört", "beş", "altı"] });
 ok(clamped.ok === true && clamped.content.gray_areas.length === 3, "üst sınırı aşan liste düzeltme turu harcamadan ilk 3'e kırpılır");
-const long = V({ summary: "Bir. İki. Üç. Dört. Beş." });
+const long = V({ summary: "Bir. İki. Üç. Dört. Beş. Altı. Yedi." });
+ok(V({ summary: "Bir. İki. Üç. Dört. Beş." }).ok === true, "4-5 cümlelik özet geçer");
 ok(!long.ok && long.issues.every(isSoloSoftIssue), "uzun özet yakalanır (yumuşak sorun)");
 ok(!V({ summary: "Yüzde 70 rahatsın, %70." }).ok, "yüzde reddedilir");
 ok(!V({ summary: "Çoğu insan senin gibi düşünmez." }).ok && !V({ summary: "Başka insanlara göre daha esnek." }).ok && !V({ summary: "Most people would disagree." }, "en").ok, "başkalarıyla/ortalamayla kıyas reddedilir (tr/en)");
@@ -131,7 +134,7 @@ ok(!V({ summary: "Burcunun etkisi var." }).ok, "burç/astroloji sözcüğü redd
 // ── Üretim boru hattı (test sağlayıcısı) ──────────────────────────────────────
 const base = { provider: "fake", strictSchema: false };
 r = await generateSoloAnalysis(redFlagAdapter, mx, "tr", { ...base, model: "ok" });
-ok(r.meta.attempts === 1 && r.meta.promptVersion === "solo-v1.3" && r.content.sections.length >= 2 && r.content.gameType === "red_flag", "geçerli çıktı ilk denemede kabul, prompt sürümü kayıtlı");
+ok(r.meta.attempts === 1 && r.meta.promptVersion === "solo-v1.4" && r.content.sections.length >= 2 && r.content.gameType === "red_flag", "geçerli çıktı ilk denemede kabul, prompt sürümü kayıtlı");
 r = await generateSoloAnalysis(redFlagAdapter, mx, "tr", { ...base, model: "repairable" });
 ok(r.meta.attempts === 2, "bozuk çıktı bir kez düzeltilir");
 r = await generateSoloAnalysis(redFlagAdapter, mx, "tr", { ...base, model: "cliche" });

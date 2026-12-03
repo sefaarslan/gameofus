@@ -59,7 +59,7 @@ export function validateSolo<D>(adapter: SoloAdapter<unknown, D>, digest: D, loc
   if (LABELS.test(all)) issues.push("Do not label choices or the player as healthy/unhealthy, normal/abnormal or naive; there are no right answers.");
   const num = numberIssue(texts);
   if (num) issues.push(num);
-  if (sentenceCount(out.summary) > 4) issues.push("Keep the summary to 2 or 3 sentences about the big picture; the sections tell the details.");
+  if (sentenceCount(out.summary) > 6) issues.push("Keep the summary to 4 or 5 sentences about the big picture; the sections tell the details.");
   return issues.length ? { ok: false, issues, content: out } : { ok: true, content: out };
 }
 
