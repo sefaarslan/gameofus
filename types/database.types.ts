@@ -937,6 +937,39 @@ export type Database = {
         Update: { day?: string; failures?: number; provider?: string; requests?: number; tokens?: number }
         Relationships: []
       }
+      ad_reward_verifications: {
+        Row: {
+          ad_network: string | null
+          ad_unit: string
+          consumed_at: string | null
+          ref_id: string
+          reward_amount: number | null
+          transaction_id: string
+          user_id: string
+          verified_at: string
+        }
+        Insert: {
+          ad_network?: string | null
+          ad_unit: string
+          consumed_at?: string | null
+          ref_id: string
+          reward_amount?: number | null
+          transaction_id: string
+          user_id: string
+          verified_at?: string
+        }
+        Update: {
+          ad_network?: string | null
+          ad_unit?: string
+          consumed_at?: string | null
+          ref_id?: string
+          reward_amount?: number | null
+          transaction_id?: string
+          user_id?: string
+          verified_at?: string
+        }
+        Relationships: []
+      }
       purchases: {
         Row: {
           amount: number | null
@@ -948,6 +981,11 @@ export type Database = {
           provider_transaction_id: string
           status: string
           user_id: string | null
+          coins_granted: number
+          product_id: string | null
+          restored_at: string | null
+          sandbox: boolean
+          tier_granted: string | null
         }
         Insert: {
           amount?: number | null
@@ -959,6 +997,11 @@ export type Database = {
           provider_transaction_id: string
           status?: string
           user_id?: string | null
+          coins_granted?: number
+          product_id?: string | null
+          restored_at?: string | null
+          sandbox?: boolean
+          tier_granted?: string | null
         }
         Update: {
           amount?: number | null
@@ -970,6 +1013,11 @@ export type Database = {
           provider_transaction_id?: string
           status?: string
           user_id?: string | null
+          coins_granted?: number
+          product_id?: string | null
+          restored_at?: string | null
+          sandbox?: boolean
+          tier_granted?: string | null
         }
         Relationships: [
           {
@@ -1012,6 +1060,23 @@ export type Database = {
       }
       apply_coins: {
         Args: { p_delta: number; p_reason: string; p_ref?: string; p_user: string }
+        Returns: { applied: boolean; balance: number }[]
+      }
+      iap_apply: {
+        Args: {
+          p_coins: number
+          p_kind: string
+          p_product: string
+          p_provider: string
+          p_sandbox: boolean
+          p_tier: string | null
+          p_tx: string
+          p_user: string
+        }
+        Returns: { applied: boolean; balance: number; restored: boolean; tier: string }[]
+      }
+      consume_ad_reward: {
+        Args: { p_amount: number; p_ref: string; p_user: string }
         Returns: { applied: boolean; balance: number }[]
       }
     }

@@ -4,7 +4,7 @@ import type { LegalDoc, LegalLocale } from "./types";
 
 const tr: LegalDoc = {
   title: "Gizlilik Politikası",
-  updated: "Son güncelleme: 1 Aralık 2026",
+  updated: "Son güncelleme: 7 Aralık 2026",
   intro: [
     "Game of Us, iki kişinin birbirini daha iyi tanıması için hazırlanmış bir oyundur. Web'de (gameofus.app) ve mobil uygulamada oynanır. Bu sayfa hangi verileri topladığımızı, nasıl kullandığımızı ve nasıl sildirebileceğinizi anlatır.",
     "Veri sorumlusu: Game of Us · gameofusapp@gmail.com",
@@ -33,12 +33,12 @@ const tr: LegalDoc = {
             "**Oyuncu adı:** Odadaki diğer oyuncuya gösterilir. Takma ad kullanabilirsiniz.",
             "**Oyun içeriği:** Cevaplarınız, tahminleriniz, sonuçlar ve oyun ayarları.",
             "**Hesap bilgisi (mobil):** E-posta adresiniz ve hesap kimliğiniz.",
-            "**Doğum tarihi ve cinsiyet:** Yalnızca kendiniz için girersiniz. Yaş sınırını uygulamak ve deneyimi kişiselleştirmek için kullanılır; bazı durumlarda isteğe bağlıdır.",
+            "**Doğum tarihi ve cinsiyet:** Yalnızca kendiniz için girersiniz. Doğum tarihi yaş sınırını uygulamak ve deneyimi kişiselleştirmek için mobil hesabınızda saklanır. Cinsiyet hesabınıza yazılmaz; yalnızca oda kurarken veya bir odaya katılırken o odayla birlikte saklanır ve oda silinince silinir. Bazı durumlarda isteğe bağlıdır.",
             "**Coin ve satın alma (mobil):** Coin hareketleriniz ve satın alma kayıtlarınız. Kart bilgileriniz bize ulaşmaz.",
             "**Teknik veriler:** Güvenlik ve kötüye kullanımı önlemek için IP adresinizden üretilen bir özet ve standart sunucu kayıtları.",
-            "**Hata verileri (mobil):** Uygulama hata verdiğinde cihaz modeli, sistem sürümü ve hatanın teknik dökümü.",
+            "**Hata verileri (mobil):** Uygulama hata verdiğinde cihaz modeli, sistem sürümü ve hatanın teknik dökümü. Adınız, e-postanız, doğum tarihiniz, cinsiyetiniz ve cevaplarınız bu kayıtlara eklenmez; kayıt yalnızca rastgele hesap kimliğinizle ilişkilendirilir.",
             "**Reklam verileri (mobil):** Reklam sağlayıcımız reklam kimliğinizi (izin verirseniz), yaklaşık konumunuzu, cihaz ve etkileşim bilgilerini işleyebilir.",
-            "**Cihazınızda saklananlar:** Oyuna devam edebilmeniz için oturum bilgileri ve tercihler (dil tercihi için bir çerez). Web'de reklam veya izleme çerezi kullanmayız.",
+            "**Cihazınızda saklananlar:** Oyuna devam edebilmeniz için oturum bilgileri ve tercihler (dil tercihi için bir çerez). Mobil uygulamada oyuncu adınız, cinsiyetiniz ve koşulları kabul ettiğiniz bilgisi de cihazınızda tutulur. Web'de reklam veya izleme çerezi kullanmayız.",
           ],
         },
       ],
@@ -57,6 +57,14 @@ const tr: LegalDoc = {
             ],
           },
         },
+      ],
+    },
+    {
+      title: "Reklamlar, izleme ve bildirimler (mobil)",
+      blocks: [
+        "Mobil uygulamada Google AdMob ile ödüllü, tam ekran ve banner reklamlar gösterilir. Google, reklamları sunmak ve ölçmek için reklam kimliğinizi (IDFA/AAID; yalnızca izin verirseniz), IP adresinden çıkarılan yaklaşık konumunuzu, cihaz ve reklam etkileşimi bilgilerinizi işler.",
+        "iOS'ta reklam kimliğiniz için uygulama izleme izni (App Tracking Transparency) istenir; reddederseniz reklam kimliğiniz kullanılmaz. Avrupa Ekonomik Alanı, Birleşik Krallık ve İsviçre'de reklamlardan önce Google'ın rıza formu gösterilir. İzin vermezseniz kişiselleştirilmemiş reklamlar gösterilebilir. İzleme ve reklam kimliği tercihlerinizi cihazınızın ayarlarından istediğiniz zaman değiştirebilirsiniz.",
+        "Hatırlatma bildirimleri cihazınızda planlanır; bunun için sunucularımıza veri gönderilmez.",
       ],
     },
     {
@@ -123,6 +131,7 @@ const tr: LegalDoc = {
             "**Web'de oynadıysanız:** Hesap yoktur, veriler yukarıdaki sürelerde kendiliğinden silinir. Daha erken silinmesini isterseniz oda kodunuzla bize yazın.",
           ],
         },
+        "Apple ile giriş yaptıysanız, hesabınız silinirken Game of Us'ın Apple hesabınızla bağlantısı da kaldırılır.",
         "Hesap silindiğinde hesabınız, e-postanız, coinleriniz, kurduğunuz odalar, oyun geçmişiniz ve satın aldığınız yorumlar silinir. Başkasının kurduğu odalarda profil bilgileriniz kaldırılır; cevaplarınız (ve o oyuncunun aldığı yorum) oda silinene kadar kalabilir. Satın alma kayıtları, yasal süre boyunca hesabınızla bağlantısı kesilerek saklanır. Silme geri alınamaz.",
       ],
     },
@@ -148,7 +157,7 @@ const tr: LegalDoc = {
 
 const en: LegalDoc = {
   title: "Privacy Policy",
-  updated: "Last updated: December 1, 2026",
+  updated: "Last updated: December 7, 2026",
   intro: [
     "Game of Us is a game that helps two people get to know each other better. You can play it on the web (gameofus.app) and in the mobile app. This page explains what data we collect, how we use it and how you can have it deleted.",
     "Data controller: Game of Us · gameofusapp@gmail.com",
@@ -177,12 +186,12 @@ const en: LegalDoc = {
             "**Player name:** Shown to the other player in your room. You can use a nickname.",
             "**Game content:** Your answers, guesses, results and game settings.",
             "**Account information (mobile):** Your email address and account ID.",
-            "**Birth date and gender:** You enter them only for yourself. They are used to apply age limits and personalise the experience; in some cases they are optional.",
+            "**Birth date and gender:** You enter them only for yourself. Your birth date is stored in your mobile account to apply age limits and personalise the experience. Gender is not stored in your account; it is saved only with a room when you create or join it, and is deleted with the room. In some cases they are optional.",
             "**Coins and purchases (mobile):** Your coin activity and purchase records. We never receive your card details.",
             "**Technical data:** A hash derived from your IP address, used for security and abuse prevention, and standard server logs.",
-            "**Error data (mobile):** When the app fails, your device model, system version and technical details of the error.",
+            "**Error data (mobile):** When the app fails, your device model, system version and technical details of the error. Your name, email, birth date, gender and answers are not added to these reports; they are linked only to your random account ID.",
             "**Advertising data (mobile):** Our ad provider may process your advertising ID (if you allow it), approximate location, device and interaction information.",
-            "**Stored on your device:** Session information and preferences so you can continue playing (a cookie for your language choice). We use no advertising or tracking cookies on the web.",
+            "**Stored on your device:** Session information and preferences so you can continue playing (a cookie for your language choice). In the mobile app, your player name, gender and the fact that you accepted the terms are also kept on your device. We use no advertising or tracking cookies on the web.",
           ],
         },
       ],
@@ -201,6 +210,14 @@ const en: LegalDoc = {
             ],
           },
         },
+      ],
+    },
+    {
+      title: "Ads, tracking and notifications (mobile)",
+      blocks: [
+        "The mobile app shows rewarded, full-screen and banner ads through Google AdMob. To serve and measure ads, Google processes your advertising ID (IDFA/AAID, only if you allow it), your approximate location derived from your IP address, and device and ad interaction information.",
+        "On iOS you are asked for app tracking permission (App Tracking Transparency) for your advertising ID; if you refuse, your advertising ID is not used. In the European Economic Area, the United Kingdom and Switzerland, Google's consent form is shown before ads. If you do not consent, non-personalised ads may be shown. You can change your tracking and advertising ID settings at any time in your device settings.",
+        "Reminder notifications are scheduled on your device; no data is sent to our servers for them.",
       ],
     },
     {
@@ -267,6 +284,7 @@ const en: LegalDoc = {
             "**If you played on the web:** There is no account; data is deleted automatically after the periods above. To have it deleted sooner, send us your room code.",
           ],
         },
+        "If you signed in with Apple, Game of Us's link to your Apple account is also removed when your account is deleted.",
         "Deleting your account removes your account, email, coins, the rooms you created, your game history and the commentary you bought. In rooms created by someone else, your profile details are removed; your answers (and any commentary that player bought) may remain until the room is deleted. Purchase records are kept for the legally required period, unlinked from your account. Deletion cannot be undone.",
       ],
     },
@@ -292,7 +310,7 @@ const en: LegalDoc = {
 
 const es: LegalDoc = {
   title: "Política de Privacidad",
-  updated: "Última actualización: 1 de diciembre de 2026",
+  updated: "Última actualización: 7 de diciembre de 2026",
   intro: [
     "Game of Us es un juego para que dos personas se conozcan mejor. Se juega en la web (gameofus.app) y en la aplicación móvil. Esta página explica qué datos recopilamos, cómo los usamos y cómo puedes pedir que se eliminen.",
     "Responsable del tratamiento: Game of Us · gameofusapp@gmail.com",
@@ -321,12 +339,12 @@ const es: LegalDoc = {
             "**Nombre de jugador:** Se muestra a la otra persona de la sala. Puedes usar un apodo.",
             "**Contenido del juego:** Tus respuestas, predicciones, resultados y ajustes de la partida.",
             "**Datos de la cuenta (móvil):** Tu correo electrónico e identificador de cuenta.",
-            "**Fecha de nacimiento y género:** Solo introduces los tuyos. Sirven para aplicar límites de edad y personalizar la experiencia; en algunos casos son opcionales.",
+            "**Fecha de nacimiento y género:** Solo introduces los tuyos. La fecha de nacimiento se guarda en tu cuenta móvil para aplicar límites de edad y personalizar la experiencia. El género no se guarda en tu cuenta; solo se guarda con una sala cuando la creas o te unes a ella, y se elimina con la sala. En algunos casos son opcionales.",
             "**Monedas y compras (móvil):** Tus movimientos de monedas y registros de compra. Nunca recibimos los datos de tu tarjeta.",
             "**Datos técnicos:** Un resumen (hash) derivado de tu dirección IP, para seguridad y prevención de abusos, y registros estándar del servidor.",
-            "**Datos de errores (móvil):** Cuando la aplicación falla, el modelo del dispositivo, la versión del sistema y los detalles técnicos del error.",
+            "**Datos de errores (móvil):** Cuando la aplicación falla, el modelo del dispositivo, la versión del sistema y los detalles técnicos del error. Tu nombre, correo, fecha de nacimiento, género y respuestas no se añaden a estos informes; solo se vinculan a tu identificador de cuenta aleatorio.",
             "**Datos publicitarios (móvil):** Nuestro proveedor de anuncios puede tratar tu identificador publicitario (si lo permites), ubicación aproximada, información del dispositivo e interacciones.",
-            "**Guardado en tu dispositivo:** Información de sesión y preferencias para que puedas seguir jugando (una cookie para el idioma). En la web no usamos cookies publicitarias ni de seguimiento.",
+            "**Guardado en tu dispositivo:** Información de sesión y preferencias para que puedas seguir jugando (una cookie para el idioma). En la aplicación móvil también se guardan en tu dispositivo tu nombre de jugador, tu género y que aceptaste las condiciones. En la web no usamos cookies publicitarias ni de seguimiento.",
           ],
         },
       ],
@@ -345,6 +363,14 @@ const es: LegalDoc = {
             ],
           },
         },
+      ],
+    },
+    {
+      title: "Anuncios, seguimiento y notificaciones (móvil)",
+      blocks: [
+        "La aplicación móvil muestra anuncios recompensados, a pantalla completa y de banner a través de Google AdMob. Para mostrar y medir anuncios, Google trata tu identificador publicitario (IDFA/AAID, solo si lo permites), tu ubicación aproximada obtenida de tu dirección IP y datos del dispositivo y de interacción con los anuncios.",
+        "En iOS se te pide permiso de seguimiento de apps (App Tracking Transparency) para tu identificador publicitario; si lo rechazas, no se usa. En el Espacio Económico Europeo, el Reino Unido y Suiza se muestra el formulario de consentimiento de Google antes de los anuncios. Si no das tu consentimiento, pueden mostrarse anuncios no personalizados. Puedes cambiar tus ajustes de seguimiento y de identificador publicitario cuando quieras en los ajustes de tu dispositivo.",
+        "Las notificaciones de recordatorio se programan en tu dispositivo; para ellas no se envían datos a nuestros servidores.",
       ],
     },
     {
@@ -411,6 +437,7 @@ const es: LegalDoc = {
             "**Si jugaste en la web:** No hay cuenta; los datos se eliminan solos tras los plazos anteriores. Para eliminarlos antes, envíanos el código de tu sala.",
           ],
         },
+        "Si iniciaste sesión con Apple, al eliminar tu cuenta también se elimina el vínculo de Game of Us con tu cuenta de Apple.",
         "Al eliminar la cuenta se borran tu cuenta, correo, monedas, las salas que creaste, tu historial y los comentarios que compraste. En las salas creadas por otra persona se eliminan tus datos de perfil; tus respuestas (y el comentario que esa persona haya comprado) pueden permanecer hasta que se elimine la sala. Los registros de compra se conservan durante el plazo legal, desvinculados de tu cuenta. La eliminación no se puede deshacer.",
       ],
     },

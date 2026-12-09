@@ -128,9 +128,14 @@ export async function GET(req: NextRequest) {
   const t = MESSAGES[lang];
 
   const { counts, tolerance } = computeProfile(flags);
-  // Set etiketi ("Arkadaşlık · 101"): yüzdeler yalnızca aynı setle karşılaştırılabilir
+  // Set etiketi ("Arkadaşlık · 101"): yüzdeler yalnızca aynı setle karşılaştırılabilir. Mobil günlük sette `n` (günlük set numarası)
+  // verilirse uygulamadaki gibi "Arkadaşlık · #12" yazılır; geçersiz `n` yok sayılır.
   const pack = getPack(searchParams.get("p"));
-  const packLabel = pack ? t.packs.label.replace("{category}", t.packs.categories[pack.category]).replace("{n}", String(pack.number)) : null;
+  const dailyRaw = searchParams.get("n");
+  const daily = dailyRaw && /^[1-9]\d{0,4}$/.test(dailyRaw) ? dailyRaw : null;
+  const packLabel = pack
+    ? t.packs.label.replace("{category}", t.packs.categories[pack.category]).replace("{n}", daily ? `#${daily}` : String(pack.number))
+    : null;
   const verdict = (t.verdicts as Record<string, { title: string; line: string }>)[String(Math.min(counts.red, RED_FLAG_CARD_COUNT))];
   const [cardFonts, picks] = await Promise.all([
     loadFonts().then((f) => ((timing.fonts = performance.now() - t0), f)),

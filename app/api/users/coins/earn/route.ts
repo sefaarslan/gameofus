@@ -3,6 +3,8 @@ import { getAuthUser } from "@/lib/auth";
 import { COIN_REWARDS, CoinError, applyCoins, dailyEarnStatus, type EarnReason } from "@/lib/coins";
 import { corsOptions } from "@/lib/cors";
 import { apiError, apiOk, type ApiErrorCode } from "@/lib/api";
+import { ssvEnforced } from "@/lib/admob-ssv";
+import { createAdminClient } from "@/lib/supabase/server";
 
 export function OPTIONS() {
   return corsOptions();
@@ -18,7 +20,8 @@ const isEarnReason = (v: unknown): v is EarnReason => typeof v === "string" && v
 /**
  * Coin kazanma: reklam ödülü (+20, günde 3) ve story paylaşımı (+25, günde 1; paylaşım doğrulanmaz, yalnızca günlük sınır korur).
  * Kayıt bonusu (+500) Auth trigger'ıyla, solo ödülü (+25) solo `complete` içinde, satın alma `iap/verify` ile verilir; bu endpoint onları vermez.
- * Not: AdMob sunucu doğrulaması (SSV) gelene kadar günlük sınır tek korumadır.
+ * Reklam ödülü: `AD_SSV_ENFORCE=true` iken coin yalnızca AdMob SSV ile doğrulanmış izleme için verilir (`GET /api/ads/ssv`); doğrulama
+ * henüz gelmediyse `409 AD_NOT_VERIFIED` (mobil aynı refId ile kısa aralıklarla yeniden dener). Kapalıyken eski davranış (günlük sınır).
  */
 export async function POST(req: NextRequest) {
   const user = await getAuthUser(req);
@@ -42,6 +45,19 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    // Reklam ödülü: AdMob SSV zorunluysa (AD_SSV_ENFORCE=true) coin, Google'ın doğruladığı izlemeyi tüketerek ATOMİK verilir
+    if (reason === "ad_reward" && ssvEnforced()) {
+      const { data, error } = await createAdminClient().rpc("consume_ad_reward", { p_user: user.id, p_ref: refId, p_amount: COIN_REWARDS.ad_reward });
+      if (error) {
+        if (error.message.includes("AD_NOT_VERIFIED")) {
+          return apiError("AD_NOT_VERIFIED", "Reklam izlemesi henüz doğrulanmadı. Birkaç saniye sonra tekrar dene.", 409);
+        }
+        throw error;
+      }
+      const row = (data as Array<{ balance: number; applied: boolean }> | null)?.[0];
+      if (!row) throw new Error("consume_ad_reward boş döndü");
+      return apiOk({ balance: row.balance, applied: row.applied, earned: row.applied ? COIN_REWARDS.ad_reward : 0, daily: (await dailyEarnStatus(user.id))[reason] });
+    }
     const { balance, applied } = await applyCoins(user.id, COIN_REWARDS[reason], reason, refId);
     return apiOk({ balance, applied, earned: applied ? COIN_REWARDS[reason] : 0, daily: (await dailyEarnStatus(user.id))[reason] });
   } catch (e) {

@@ -55,13 +55,17 @@ DELETE /api/users/solo-history/[sessionId]      (mobil; solo oyunu listeden kald
 DELETE /api/users/ai-reports/room/[roomCode]    (mobil; oda AI yorumunu "Analizlerim"den kaldır)
 DELETE /api/users/ai-reports/solo/[sessionId]   (mobil; solo AI analizini "Analizlerim"den kaldır)
 POST /api/users/coins/spend       (mobil, Bearer JWT)
-POST /api/users/coins/earn        (mobil, Bearer JWT)
+POST /api/users/coins/earn        (mobil, Bearer JWT; reklam ödülü AD_SSV_ENFORCE ile SSV doğrulamalı)
+POST /api/iap/verify              (mobil, Bearer JWT; satın almayı doğrula + uygula, bkz. §10a "Satın almalar")
+GET  /api/users/purchases         (mobil, Bearer JWT; satın alma geçmişi, düz dizi, ETag)
+GET  /api/ads/ssv                 (kimliksiz; AdMob ödüllü reklam SSV geri çağrısı, Google imzalı)
 ```
 
-Statik dosya (API değil): `GET /guides/{tr|en|es}.json` — özel gün kılavuzları, kimlik gerekmez (bkz. §10e).
+Statik dosya (API değil): `GET /guides/{tr|en|es}.json` — özel gün kılavuzları, kimlik gerekmez (bkz. §10e). `GET /app-ads.txt` — AdMob yetkili satıcı satırı
+(`ADMOB_PUBLISHER_ID` ortam değişkeninden; tanımlı değilse 404). Yasal sayfalar ve mağaza bağlantıları: §10f.
 
 Ayrı bir `calculate-results` endpoint'i **yoktur**: sonuç, ikinci oyuncu `complete` çağırdığında aynı
-istek içinde hesaplanır. Planlanan (mobil için): `POST /api/iap/verify`. Lemon Squeezy webhook'u **kullanılmaz**.
+istek içinde hesaplanır. Ödeme yalnızca mobilde (RevenueCat) ve `POST /api/iap/verify` ile doğrulanır; Lemon Squeezy webhook'u **kullanılmaz**.
 
 ---
 
@@ -445,7 +449,9 @@ başka bir oturumda zaten tamamlanmışsa `409 ALREADY_PLAYED_TODAY`.
 Paylaşım görseli (PNG, `next/og`): `g` (9 harf `[GYR]`, aksi 400), `l` (`tr|en|es`), `fmt=og` ile yatay 1200×630
 link önizlemesi (varsayılan 1080×1920 story). Story'de isteğe bağlı `q` = virgülle ayrılmış en fazla 3
 `<G|Y|R><senaryo uuid>`: her bayraktan bir senaryo metni DB'den okunup karta eklenir (geçersiz/bilinmeyen id
-yok sayılır). Uzun süreli cache; cevap verisi içermez, yalnızca oyuncunun paylaşmak için seçtiği senaryo metinleri.
+yok sayılır). İsteğe bağlı `n` (1-99999, mobil günlük set numarası): `p` ile birlikte verilirse set etiketi uygulamadaki gibi
+"Arkadaşlık · #12" yazılır (verilmezse set numarası, ör. "Arkadaşlık · 107"); geçersiz `n` yok sayılır. Uzun süreli cache; cevap verisi içermez,
+yalnızca oyuncunun paylaşmak için seçtiği senaryo metinleri.
 
 ---
 
@@ -518,15 +524,47 @@ solo günlük set +25 (solo `complete` içinde, bkz. §10b). **Miktarı istemci 
   AI `GET`) ve kurallar bozulmaz: kaldırılan günlük solo oyunun seti aynı gün yeniden oynanamaz (`409 ALREADY_PLAYED_TODAY`), coin iade/tekrar verilmez,
   `today` yine "oynandı" gösterir. Saklama süresi dolunca satırlar yine silinir.
 - `PATCH /api/users/me` `{ "birthDate": "YYYY-AA-GG" }` → profil doğum tarihi (geçersiz `400`, 13 yaş altı `403 AGE_RESTRICTED`)
-- `DELETE /api/users/me` `{ "confirm": true }` → `{ deleted: true }` — **hesap silme** (App Store 5.1.1(v) / Google Play). Silinen: kurulan odalar
+- `DELETE /api/users/me` `{ "confirm": true, "appleAuthorizationCode"?: "…" }` → `{ deleted: true, appleRevoke }` — **hesap silme** (App Store 5.1.1(v) / Google Play). Silinen: kurulan odalar
   (içeriğiyle), solo oyunlar, coin kayıtları, kullanıcı ve Auth kaydı. Başkalarının odalarındaki katılım anonimleştirilir
   (ad kaldırılır, `user_id` null). `purchases` satırları kalır, kullanıcıdan ayrılır (yasal muhasebe). Onay yoksa `400`.
+  **Sign in with Apple:** mobil, silmeden hemen önce Apple ile yeniden giriş yaptırıp aldığı tek kullanımlık `authorizationCode`'u `appleAuthorizationCode`
+  olarak gönderir; sunucu kodu Apple'da belirtece çevirip iptal eder (`/auth/token` + `/auth/revoke`, `lib/apple.ts`). `appleRevoke`:
+  `"revoked"` · `"no_code"` (kod gönderilmedi) · `"not_configured"` (sunucuda `APPLE_TEAM_ID`/`APPLE_KEY_ID`/`APPLE_PRIVATE_KEY`/`APPLE_CLIENT_ID` yok) ·
+  `"failed"` · `null` (Apple kullanıcısı değil). **İptal başarısız olsa da hesap silinir.**
 - `POST /api/users/coins/spend` `{ "reason": "ai_commentary" | "solo_ai", "refId": "…" }` → `{ balance, applied, spent }`;
   yetersiz bakiye `402 INSUFFICIENT_COINS`; aynı `refId` ikinci kez düşmez (`applied: false`). Oda coin'i `rooms/create`
   içinde düşülür.
 - `POST /api/users/coins/earn` `{ "reason": "ad_reward" | "story_share", "refId": "…" }` → `{ balance, applied, earned, daily }` (`daily`: `{ limit, remaining, nextAt }`, o neden için işlemden sonraki hak durumu).
   `ad_reward` +20, son 24 saatte en fazla 3 (`429 AD_LIMIT_REACHED`); `story_share` +25, son 24 saatte en fazla 1
   (`429 STORY_LIMIT_REACHED`; paylaşım doğrulanmaz, yalnızca günlük sınır korur). Limitler ücretli kullanıcı için de geçerlidir. Bkz. PRD 12.2.
+  **Reklam doğrulaması (AdMob SSV):** `AD_SSV_ENFORCE=true` iken `ad_reward` yalnızca Google'ın doğruladığı izleme için verilir: mobil reklamı
+  `serverSideVerificationOptions = { userId: <Supabase kullanıcı id>, customData: <refId> }` ile yükler, AdMob `GET /api/ads/ssv`'yi çağırır, kayıt
+  `ad_reward_verifications`'a yazılır; `coins/earn` aynı kullanıcı + `refId` kaydını ATOMİK tüketip coin verir (`consume_ad_reward`). Kayıt henüz yoksa
+  **`409 AD_NOT_VERIFIED`** (geçici: Google'ın çağrısı birkaç saniye gecikebilir; mobil aynı `refId` ile ~1 sn aralıkla ~10 sn yeniden dener). Günlük sınır ve
+  `refId` idempotency aynen geçerlidir. Bayrak kapalıyken (varsayılan) eski davranış: doğrulamasız, yalnızca günlük sınır.
+- `GET /api/ads/ssv` (AdMob çağırır; kimliksiz): sorgu `ad_network, ad_unit, custom_data, reward_amount, reward_item, timestamp, transaction_id, user_id,
+  signature, key_id`. İmza: ham sorgunun `&signature=` öncesi, ECDSA P-256 + SHA-256, Google açık anahtarları
+  (`https://www.gstatic.com/admob/reward/verifier-keys.json`, bellekte 24 saat; bilinmeyen `key_id` → bir kez yenile). `ad_unit` `ADMOB_AD_UNITS`
+  listesinde olmalı (virgülle; tam kimlik `ca-app-pub-…/123` ya da `123`); `ADMOB_AD_NETWORKS` doluysa `ad_network` de. Yanıt: geçersiz imza/birim `400`;
+  imza geçerli ama `user_id`/`custom_data` yoksa (konsoldaki doğrulama isteği) kayıt yazılmadan `200`; anahtar/DB hatası `503` (Google yeniden dener).
+  `transaction_id` tekildir (tekrar gelen çağrı yok sayılır). AdMob konsolu → ödüllü reklam birimi → Sunucu tarafı doğrulama URL'i:
+  `https://www.gameofus.app/api/ads/ssv`.
+- **Satın almalar (IAP, RevenueCat):** `POST /api/iap/verify` `{ productId: "tier_lite" | "coins_1000" | "coins_2500", transactionId, platform: "ios" | "android" }`
+  → `200 { balance, tier, applied, restored }`. `transactionId` = mağaza işlem kimliği (iOS transactionId / Android orderId `GPA.…`). Sunucu işlemi
+  RevenueCat'te arar (`GET /v2/projects/{REVENUECAT_PROJECT_ID}/purchases?store_purchase_identifier=…`, `REVENUECAT_API_KEY` v2 gizli anahtar,
+  `customer_information:purchases:read`); işlem bu kullanıcının (RevenueCat appUserID = Supabase kullanıcı id), aynı mağazanın ve bu ürünün olmalı
+  (mağaza ürün kimlikleri `lib/iap.ts`, mobil `STORE_IDS` ile aynı; `IAP_STORE_PRODUCT_IDS` JSON ile RevenueCat ürün kimliği eşlenebilir). Sonra
+  `iap_apply` (SQL, atomik + idempotent) uygular:
+  - `tier_lite`: tier `lite` (yalnızca yükselir; `premium`'a ulaşan ürün YOK), hediye **1000 coin hesap başına bir kez** (`credit_transactions` ref `tier_gift`).
+  - `coins_1000` / `coins_2500`: her yeni işlemde coin (ref `iap:<transactionId>`).
+  - Aynı işlem tekrar (yeniden deneme / satın alımları geri yükleme) → `applied:false`, coin eklenmez, tier ürünü tier'ı geri yükler.
+  - İşlem **silinmiş bir hesaba** aitse: tier ürünü yeni hesaba bağlanır ve tier geri yüklenir (`restored:true`), coin verilmez; coin paketi tekrar kullanılamaz.
+  - Hatalar: `400 INVALID_PAYLOAD` · `401 UNAUTHORIZED` · `403 PURCHASE_INVALID` (+ `reason`: `not_found` | `product_mismatch` | `store_mismatch`) ·
+    `409 PURCHASE_USER_MISMATCH` (işlem başka bir hesaba ait) · `429 RATE_LIMITED` (dakikada 20) · `503 IAP_UNAVAILABLE` (RevenueCat erişilemiyor ya da
+    sunucuda anahtar yok; tekrar denenebilir). Sandbox satın almaları kabul edilir ve `purchases.sandbox` ile işaretlenir (App Store incelemesi sandbox kullanır).
+  Bakiye/tier'ın kaynağı yine `GET /api/users/me`'dir (yanıttaki `balance`/`tier` aynı değerdir).
+- `GET /api/users/purchases` → **düz dizi**, en yeni önce (en çok 200): `[{ productId, kind: "tier" | "coins", platform, transactionId, coins, tier, status,
+  sandbox, restoredAt, createdAt }]` (`coins` = bu işlemle gerçekten eklenen coin). Yalnızca çağıranın kayıtları; ETag/`If-None-Match` → 304; JWT yoksa `401`.
 - `POST /api/rooms/[roomCode]/join` (mobil): `platform: "mobile"` + Bearer JWT zorunlu (`401`); misafir katılımcı `user_id`'ye bağlanır
   (geçmiş ve hesap silme için). Katılımcı token'ı gövdede `participantToken` ile gönderilir (Authorization'da JWT varsa).
 - `POST /api/rooms/create` (mobil): `platform: "mobile"` + Bearer JWT zorunlu (`401`); `questionCount: 10` yalnızca `lite`+ tier'a açıktır
@@ -649,6 +687,16 @@ Yeni kılavuz yayınlamak = dosyaları düzenleyip deploy etmek (mobil sürüm g
 - **Kategori kuralı:** adımın kategorisi kılavuzun **her** `relationshipTypes` değerine açık olmalı (oda kurma ekranı bağ türüne göre doğrular; uyumsuzsa sunucu `INVALID_PAYLOAD` verir). Örn. `["dating","partner"]` kılavuzunda `romance` (yalnızca Sevgili) ya da `future` (yalnızca Evli) kullanılamaz; ortak kategoriler `communication`, `lifestyle`, `values`. Premium/18+ kategori (`bold`) girilemez. `friend` içeren kılavuzda romantik kategori bu yüzden zaten giremez.
 - **Doğrulama:** `node scripts/check-guides.mjs` (`npm run check:guides`). `npm run build` bununla başlar, hata verirse (çıkış 1) derleme/deploy durur. Hata: geçersiz JSON/şema, id'lerin 3 dosyada farklı olması, adım sayısı/yapı farkı, oda dışı mod, bilinmeyen/premium/uyumsuz kategori, `questionCount` ≠ 5|10, `startsAt ≥ endsAt`. Uyarı (deploy'u durdurmaz): "sırayla/in order/en orden" dayatması, aşırı uzun başlık.
   Docker imajında betik ve `seeds/v2` için `.dockerignore` istisnası vardır.
+
+## 10f. Mağaza: yasal sayfalar ve bağlantılar
+
+Üç dilde (`tr` / `en` / `es`), herkese açık, giriş gerektirmez. Dilsiz yol (`/privacy`) tarayıcı diline göre yönlendirir.
+- Gizlilik Politikası: `https://www.gameofus.app/{dil}/privacy`
+- Kullanım Koşulları (EULA; Apple'ın özel EULA için istediği maddeler "Uygulama mağazaları" bölümünde): `https://www.gameofus.app/{dil}/terms`
+- Hesap silme: `https://www.gameofus.app/{dil}/account-deletion` (metin gizlilik politikasının `#account-deletion` bölümünden üretilir)
+- `https://www.gameofus.app/app-ads.txt` (bkz. §2)
+
+---
 
 ## 10. `POST /api/feedback`
 
