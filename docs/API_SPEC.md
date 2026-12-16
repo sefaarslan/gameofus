@@ -612,7 +612,7 @@ JWT → `401 UNAUTHORIZED`; geçerli JWT ama bu odanın katılımcısı değil, 
   `{ type:"solo", sessionId, gameType, pack, headline, createdAt }` (solo analiz, bkz. §10d). Yalnızca kullanıcının SATIN ALDIĞI `ready`
   kayıtlar (partnerin aldıkları çıkmaz). `type` alanı geriye dönük uyumludur (eski istemci yok sayar; oda satırları aynı alanları taşır). JWT'siz `401`.
 
-`content` biçimi (oda dilinde, `rooms.locale`): `{ headline: string, summary: string, strengths: string[1..3], blindSpots: string[1..3], conversationStarters: string[1..3] }`. **Madde sayısı sabit değildir** (prompt v2.4): odadaki olgu sayısına göre değişir, istemci diziyi olduğu kadar çizer. `summary` iki kısa paragraftır, aralarında boş satır (`\n\n`) vardır (prompt v2.5).
+`content` biçimi (oda dilinde, `rooms.locale`): `{ headline: string, summary: string, strengths: string[1..3], blindSpots: string[1..3], conversationStarters: string[1..3] }`. **Madde sayısı sabit değildir** (prompt v2.4): odadaki olgu sayısına göre değişir, istemci diziyi olduğu kadar çizer. `summary` iki paragraftır (ilki 4-5, ikincisi 3-4 cümle), aralarında boş satır (`\n\n`) vardır (prompt v2.5, ilk paragraf v2.7).
 `awards` alanı **kaldırıldı** (prompt v2.3, 2026-11-28; istemci hiç göstermiyordu): yeni yorumlarda yoktur, eski kayıtlarda kalabilir ve yok sayılmalıdır. Ton v2.0'dan itibaren daha eğlenceli ve somuttur; uzunluk sınırları: headline ≤ 180, summary ≤ 1400, strengths/blindSpots ≤ 420/460, conversationStarters ≤ 300 karakter.
 Sıralama (orderline) sorularında olgular "cevap" değil "sıralama" olarak anlatılır (1 = en önemli).
 Sunucu Zod ile doğrular; yüzde, soru numarası ve JSON kırıntısı gibi içerik kuralları da denetlenir.

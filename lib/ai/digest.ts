@@ -228,9 +228,16 @@ function distinctNames(a: string, b: string): [string, string] {
   return A.toLowerCase() === B.toLowerCase() ? [`${A} (1)`, `${B} (2)`] : [A, B];
 }
 
+/** Oran kelimeyle: modele sayı ("2 of 3") değil ölçek gider; yorum da "iki kez" yerine "çoğunda" der. */
+function scaleWord(count: number, total: number): "all" | "most" | "about half" {
+  return count === total ? "all" : count * 2 === total ? "about half" : "most";
+}
+
 /**
  * Temalar arası örüntüler (kodda): aynı temadaki ≥2 soruda belirgin uyum/ayrışma ya da tekrarlayan ıska. Model tek tek olgulardan değil
- * "büyük resimden" yazabilsin diye. Sayılar modele kelimeyle aktarılabilir ("üçünde de"), yüzde olarak değil.
+ * "büyük resimden" yazabilsin diye. Örüntüler ADSIZ ve SAYISIZDIR (v2.7): özet çifte "siz" diye seslenir, kişi başı ıska sayısı vermez; adlı/sayılı
+ * cümleler ("Deniz misread Elif on 2 of 3 ...") modelin özete aynen aktarmasına yol açıyordu. Kimin kimi okuduğu bilgisi `summary.betterReader`
+ * ve olgu cümlelerindedir; burada yalnızca "ikiniz de" / "biriniz" ayrımı ve ölçek kelimesi (hepsi / çoğu / yarısı) kalır.
  */
 function themePatterns(questions: DigestQuestion[]): string[] {
   const byTheme = new Map<string, DigestQuestion[]>();
@@ -246,15 +253,14 @@ function themePatterns(questions: DigestQuestion[]): string[] {
     const alike = qs.filter((q) => q.relation !== "different").length;
     const diff = n - alike;
     const allSensitive = qs.every((q) => isSensitiveTag(q.tag));
-    if (alike === n && !allSensitive) out.push(`On ${label} you answered alike or almost alike every single time (${n} of ${n} questions).`);
-    else if (diff >= 2 && diff * 2 >= n) out.push(`On ${label} your answers differed in ${diff} of ${n} questions.${note}`);
-    for (const i of [0, 1] as const) {
-      const g = qs[0].guesses[i];
-      const misses = qs.filter((q) => q.guesses[i].result === "miss").length;
-      if (misses >= 2 && misses * 2 >= n) out.push(`${g.by} misread ${g.about} on ${misses} of ${n} ${label} questions.${note}`);
-    }
+    if (alike === n && !allSensitive) out.push(`On ${label} you answered alike or almost alike every single time.`);
+    else if (diff >= 2 && diff * 2 >= n) out.push(`On ${label} your answers differed on ${scaleWord(diff, n)} of the questions.${note}`);
+    const misses = [0, 1].map((i) => qs.filter((q) => q.guesses[i as 0 | 1].result === "miss").length);
+    const enough = misses.map((m) => m >= 2 && m * 2 >= n);
+    if (enough[0] && enough[1]) out.push(`On ${label} both of you misread each other on ${scaleWord(Math.min(...misses), n)} of the questions.${note}`);
+    else if (enough[0] || enough[1]) out.push(`On ${label} one of you misread the other on ${scaleWord(Math.max(...misses), n)} of the questions.${note}`);
     if (!allSensitive && qs.every((q) => q.guesses[0].result !== "miss" && q.guesses[1].result !== "miss")) {
-      out.push(`You both read each other right on every ${label} question (${n} of ${n}).${note}`);
+      out.push(`You both read each other right on every ${label} question.${note}`);
     }
   }
   return out.slice(0, 4);

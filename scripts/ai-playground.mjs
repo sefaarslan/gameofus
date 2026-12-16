@@ -46,6 +46,8 @@ try {
     // Ücretsiz OpenRouter uçları isteği kaydedebilir → burada YALNIZCA uydurma veri olduğu için izin veriyoruz.
     dataCollection: provider === "openrouter" ? "allow" : undefined,
     timeoutMs: 60_000,
+    // Tanı: her denemenin doğrulama sorunlarını göster (düzeltme turu neden çalıştı?)
+    onAttempt: ({ attempt, issues }) => console.log(`[deneme ${attempt}] ${issues.length ? "SORUN: " + issues.join(" | ") : "doğrulama temiz"}`),
   });
   const c = res.content;
   const bullets = (list) => list.map((x) => `  • ${x}`).join("\n");

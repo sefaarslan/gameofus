@@ -14,7 +14,7 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 export const commentarySchema = z
   .object({
     headline: text(180),
-    summary: text(1400),
+    summary: text(1900),
     // Madde sayısı odadaki malzemeye göre değişir (digest.plan): az olgu = kısa yorum
     strengths: z.array(text(420)).min(1).max(3),
     blindSpots: z.array(text(460)).min(1).max(3),
@@ -84,6 +84,13 @@ const LOW_BAND_BANNED = new RegExp(
 
 /** "Bu da ... gösteriyor" türü yorum kuyrukları: cümleyi uzatır, yeni bir şey söylemez ve neden-sonuç uydurur (yumuşak sorun). */
 const INTERPRETIVE_TAIL = /(?:gösteriyor|kanıtlıyor|kanıtladınız|işaret ediyor|ortaya koy(?:uyor|du|muş))(?!\p{L})|(?<!\p{L})bu(?: da)?(?!\p{L})[^.!?]{0,120}?(?:gösterir|ortaya koyar)|\bthis (?:shows|proves|suggests|reveals|means)\b|\bwhich (?:shows|proves|suggests|reveals|means)\b|\b(?:esto|lo que) (?:muestra|demuestra|indica|revela|sugiere)\b/iu;
+
+/**
+ * Başka çiftlerle/ortalamayla kıyas ve "sağlıklı/anormal" etiketi (solo analizdeki COMPARISON/LABELS karşılığı; elimizde böyle veri yok).
+ * Dar tutuldu: "other people" gibi genel sözcükler soru metinlerinde meşru geçebilir, yalnızca çift kıyası ve ilişki etiketi aranır. SERT sorun.
+ */
+const OUTSIDE_COMPARISON =
+  /çoğu (?:çift|ilişki)|diğer çiftler|başka çiftler|ortalama (?:bir )?çift|most couples|other couples|the average couple|average couples|typical couples?|la mayor[íi]a de (?:las )?parejas|otras parejas|la pareja promedio|sağlıksız|sağlıklı (?:bir )?(?:ilişki|çift)|anormal|unhealthy|healthy (?:relationship|couple)|abnormal|poco saludable|relaci[óo]n saludable/iu;
 
 /** Cümle sayısı (özet kısa kalsın diye) */
 export const sentenceCount = (t: string) => t.split(/[.!?…]+(?=\s|$)/u).filter((p) => p.trim()).length;
@@ -181,8 +188,8 @@ export function qualityIssues(
   }
 
   // Tekrar kuralları (v2.4): özet büyük resimdir; sohbet sorusu iki cevabı yeniden anlatmaz.
-  if (sentenceCount(c.summary) > 7 || quotedSegments(c.summary).length > 0) {
-    issues.push("Keep the summary to two short paragraphs (2 + 3-4 sentences) about the big picture, without quotations or individual answers; the lists tell the details.");
+  if (sentenceCount(c.summary) > 10 || quotedSegments(c.summary).length > 0) {
+    issues.push("Keep the summary to two paragraphs (4-5 + 3-4 sentences) about the big picture, without quotations or individual answers; the lists tell the details.");
   }
   if (playerNames.length === 2 && playerNames.every((n) => n.trim())) {
     const named = (t: string, n: string) => new RegExp(`(?<!\\p{L})${n.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\p{L})`, "u").test(t);
@@ -190,6 +197,7 @@ export function qualityIssues(
       issues.push("A conversation starter must not recap both answers or name both players; ask something new about the topic.");
     }
   }
+  if (OUTSIDE_COMPARISON.test(original)) issues.push("Never compare them with other couples or averages and never label them healthy/unhealthy or normal/abnormal; you have no such data.");
   if (INTERPRETIVE_TAIL.test(original)) issues.push("Avoid interpretive tails such as 'this shows that ...'; stop after saying what happened.");
 
   // Düşük skor bandı: başlık ve özette "aynı dalgada / tam uyum / birkaç komik yanılgı" yok.

@@ -18,6 +18,8 @@ export interface GenerateOptions {
   strictSchema?: boolean;
   /** Geçersiz çıktıda kaç kez yeniden denensin (varsayılan 1) */
   maxRepairs?: number;
+  /** Yalnızca tanı (ör. playground): her denemenin ham çıktısı ve doğrulama sorunları. Üretimde kullanılmaz. */
+  onAttempt?: (info: { attempt: number; text: string; issues: string[] }) => void;
 }
 
 export interface GenerateMeta {
@@ -132,6 +134,7 @@ export async function generateStructured<T>(spec: StructuredSpec<T>, options: Ge
 
     // Çıktı yarıda kesildiyse (token sınırı) JSON bozuk olur; doğrulama bunu zaten yakalar.
     const checked = spec.validate(res.text);
+    options.onAttempt?.({ attempt, text: res.text, issues: checked.ok ? [] : checked.issues });
     if (checked.ok) return { content: checked.content, meta: meta() };
     lastIssues = checked.issues;
     // Son denemede yalnızca "yumuşak" üslup sorunları kaldıysa içerik kabul edilir (sert sorunlarda asla)

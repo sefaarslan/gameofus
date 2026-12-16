@@ -99,6 +99,7 @@ ok(!d.facts.some((f) => f.theme === "daily rhythm and habits" && f.sensitive), "
 ok(!d.patterns.some((p) => /communication and conflict style/.test(p) && /every single time|read each other right/.test(p)), "hassas temada olumlu örüntü (hep aynı / hep doğru) üretilmez");
 d = buildDigest(room({ questions: [t("tradition", { answerB: { value: "yes" } }), t("rules_following", { answerB: { value: "yes" } }), t("evening_style")] }));
 ok(d.patterns.some((p) => /values and principles/.test(p) && /every single time|differed|read each other/.test(p)), "değerler temasında örüntü üretilir");
+ok(d.patterns.every((p) => !/\b\d+ of \d+\b/.test(p) && !p.includes("Deniz") && !p.includes("Elif")), "örüntüler adsız ve sayısızdır (ölçek kelimesiyle: all / most / about half)");
 d = buildDigest(room());
 ok(/friends: banter/.test(toneFor({ ...d, relationshipType: "friend" })) && /dating: warm, cute/.test(toneFor({ ...d, relationshipType: "dating" })) && /life partners/.test(toneFor({ ...d, relationshipType: "partner" })), "ton: ilişki türüne göre");
 const lowTone = toneFor({ ...d, summary: { ...d.summary, scoreBand: "low", readingScore: { a: 30, b: 40 } } });
@@ -229,8 +230,14 @@ ok(pl.plan.conversationStarters.length > 0 && pl.plan.conversationStarters.every
 ok([...pl.plan.strengths, ...pl.plan.blindSpots].every((f) => f.sentence && !("theme" in f) && !("n" in f)), "olgularda cümle var, tema adı yok");
 const sys = buildMessages(highD)[0].content;
 ok(PLAN_SECTIONS.every((k) => sys.includes(`"${k}" ${itemCount(highD, k)}`)) && /SHORT AND CLEAR/.test(sys) && /YES\/NO ACCURACY/.test(sys) && !/Every sentence must carry a concrete detail/.test(sys), "prompt: madde sayıları, kısa-doğru kuralı; her cümlede olgu zorunluluğu kalktı");
-ok(qualityIssues({ ...valid, summary: "Bir. İki. Üç. Dört. Beş. Altı. Yedi. Sekiz." }, [], "tr").length === 1 && qualityIssues({ ...valid, summary: "Bir. İki.\n\nÜç. Dört. Beş. Altı." }, [], "tr").length === 0, "çok uzun özet yakalanır, iki paragraflık özet geçer");
-ok(/two short paragraphs/.test(buildMessages(highD)[0].content), "prompt: iki paragraflık özet");
+ok(qualityIssues({ ...valid, summary: "Çoğu çiftten daha uyumlusunuz" }, [], "tr").length === 1 && qualityIssues({ ...valid, summary: "Unlike most couples, you both said no" }, [], "en").length === 1 && qualityIssues({ ...valid, summary: "Una relación saludable" }, [], "es").length === 1 && qualityIssues({ ...valid, summary: "İkiniz de hayır dediniz" }, [], "tr").length === 0, "başka çiftlerle kıyas ve sağlıklı/anormal etiketi yakalanır (sert sorun), normal metin geçer");
+ok(!isSoftIssue("Never compare them with other couples or averages and never label them healthy/unhealthy or normal/abnormal; you have no such data."), "çift kıyası sert sorundur (düzeltme turundan sonra da reddedilir)");
+const emptyOv = promptPayload({ ...d, overview: { sameOn: ["daily rhythm and habits"], differentOn: [], mixedOn: [] } });
+ok(Object.keys(emptyOv.overview).join() === "sameOn", "boş overview grupları modele gitmez");
+ok(/Paragraph 1, 4 or 5 sentences, built ONLY from "summary" and "overview"/.test(sys) && /Never mention a specific question, answer or option/.test(sys), "prompt: ilk paragraf 4-5 cümle, yalnızca özet + overview'dan, cevap anlatmaz");
+ok(/"mixedOn": within the same theme/.test(sys) && /NO OUTSIDE COMPARISON/.test(sys), "prompt: mixedOn anlamı ve kıyas/etiket yasağı var");
+ok(qualityIssues({ ...valid, summary: "Bir. İki. Üç. Dört. Beş. Altı. Yedi. Sekiz. Dokuz. On. On bir." }, [], "tr").length === 1 && qualityIssues({ ...valid, summary: "Bir. İki. Üç. Dört. Beş.\n\nAltı. Yedi. Sekiz. Dokuz." }, [], "tr").length === 0, "çok uzun özet yakalanır, iki paragraflık özet geçer");
+ok(/two paragraphs separated by one blank line/.test(buildMessages(highD)[0].content), "prompt: iki paragraflık özet");
 ok(qualityIssues({ ...valid, summary: 'Siz "Evet" dediniz' }, [], "tr").length === 1 && qualityIssues({ ...valid, summary: 'Siz "Gün boyu sık sık yazışırız" dediniz' }, [], "tr").length === 1, "özette cevap alıntısı (kısa olsa da) yakalanır");
 const starter = (q1) => qualityIssues({ ...valid, conversationStarters: [q1] }, ["Deniz", "Elif"], "tr");
 ok(starter("Deniz plajı, Elif dağı seçti; hanginiz haklı?").length === 1, "iki adı da anan sohbet sorusu (cevap tekrarı) yakalanır");
