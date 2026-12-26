@@ -545,9 +545,12 @@ solo günlük set +25 (solo `complete` içinde, bkz. §10b). **Miktarı istemci 
   `refId` idempotency aynen geçerlidir. Bayrak kapalıyken (varsayılan) eski davranış: doğrulamasız, yalnızca günlük sınır.
 - `GET /api/ads/ssv` (AdMob çağırır; kimliksiz): sorgu `ad_network, ad_unit, custom_data, reward_amount, reward_item, timestamp, transaction_id, user_id,
   signature, key_id`. İmza: ham sorgunun `&signature=` öncesi, ECDSA P-256 + SHA-256, Google açık anahtarları
-  (`https://www.gstatic.com/admob/reward/verifier-keys.json`, bellekte 24 saat; bilinmeyen `key_id` → bir kez yenile). `ad_unit` `ADMOB_AD_UNITS`
-  listesinde olmalı (virgülle; tam kimlik `ca-app-pub-…/123` ya da `123`); `ADMOB_AD_NETWORKS` doluysa `ad_network` de. Yanıt: geçersiz imza/birim `400`;
-  imza geçerli ama `user_id`/`custom_data` yoksa (konsoldaki doğrulama isteği) kayıt yazılmadan `200`; anahtar/DB hatası `503` (Google yeniden dener).
+  (`https://www.gstatic.com/admob/reward/verifier-keys.json`, bellekte 24 saat; bilinmeyen `key_id` → bir kez yenile). **Karar sırası** (`decideSsv`, `lib/admob-ssv.ts`):
+  (1) imza geçersiz → `400` (`malformed` | `unknown_key` | `bad_signature`); (2) `user_id` (UUID), `transaction_id` ve `custom_data` (≤ 100 karakter) eksik/geçersizse
+  (AdMob konsolunun "doğrulama" isteği: örnek reklam birimi, kullanıcı yok) hiçbir şey yazılmadan `200`; (3) KAYIT yazılacak istekte `ad_unit` `ADMOB_AD_UNITS`
+  listesinde olmalı (virgülle; tam kimlik `ca-app-pub-…/123` ya da `123`; Google geri çağrıda yalnızca son kısmı gönderir), `ADMOB_AD_NETWORKS` doluysa `ad_network` de, değilse
+  `400` (`ad_unit_not_allowed` | `ad_network_not_allowed`). Her `400`'ün nedeni sunucu günlüğüne `[ssv] 400 { reason, … }` olarak yazılır (`unknown_key` için `key_id`, izinsiz birim/ağ için
+  `ad_unit` ve `ad_network`); `user_id`, `custom_data` ve imza ASLA loglanmaz. Anahtar/DB hatası `503` (Google yeniden dener).
   `transaction_id` tekildir (tekrar gelen çağrı yok sayılır). AdMob konsolu → ödüllü reklam birimi → Sunucu tarafı doğrulama URL'i:
   `https://www.gameofus.app/api/ads/ssv`.
 - **Satın almalar (IAP, RevenueCat):** `POST /api/iap/verify` `{ productId: "tier_lite" | "coins_1000" | "coins_2500", transactionId, platform: "ios" | "android" }`

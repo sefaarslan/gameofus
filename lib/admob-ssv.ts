@@ -89,3 +89,24 @@ export function adNetworkAllowed(adNetwork: string | null): boolean {
 }
 
 export const ssvEnforced = () => process.env.AD_SSV_ENFORCE === "true";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Geçerli imzalı bir geri çağrıyla ne yapılır? (Saf karar: yol testte kolayca sınanır.) */
+export type SsvDecision =
+  | { action: "ignore" } // ödül kaydı yazılacak bir istek değil (ör. AdMob konsolundaki doğrulama isteği): hiçbir şey yazılmaz, 200
+  | { action: "reject"; reason: "ad_unit_not_allowed" | "ad_network_not_allowed" } // 400
+  | { action: "record" };
+
+/**
+ * Sıra önemlidir: önce bunun bir ÖDÜL kaydı olup olmadığına bakılır (kullanıcı kimliği, işlem kimliği ve `custom_data` var ve geçerli mi).
+ * AdMob konsolu "URL'yi doğrula" derken örnek bir istek yollar: kullanıcı ve `custom_data` içermez, reklam birimi de bizim değildir.
+ * Böyle bir istek reddedilirse konsol URL'yi onaylamaz; bu yüzden eksik/geçersiz alan → 200 (yazmadan). Kayıt YAZILACAK isteklerde
+ * reklam birimi ve ağ izin listesi aynen zorunludur.
+ */
+export function decideSsv(p: SsvPayload): SsvDecision {
+  if (!p.transactionId || !p.userId || !UUID_RE.test(p.userId) || !p.customData || p.customData.length > 100) return { action: "ignore" };
+  if (!adUnitAllowed(p.adUnit)) return { action: "reject", reason: "ad_unit_not_allowed" };
+  if (!adNetworkAllowed(p.adNetwork)) return { action: "reject", reason: "ad_network_not_allowed" };
+  return { action: "record" };
+}

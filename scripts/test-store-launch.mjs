@@ -2,7 +2,7 @@
 // Kapsam: Apple yetki iptali (ES256 istemci sırrı + akış), AdMob SSV imza doğrulaması, RevenueCat satın alma doğrulaması.
 import { generateKeyPairSync, sign, verify, createPublicKey } from "node:crypto";
 import { appleClientSecret, appleConfig, revokeAppleAuthorization } from "../lib/apple.ts";
-import { adNetworkAllowed, adUnitAllowed, resetSsvKeyCache, verifySsvQuery, VERIFIER_KEYS_URL } from "../lib/admob-ssv.ts";
+import { adNetworkAllowed, adUnitAllowed, decideSsv, resetSsvKeyCache, verifySsvQuery, VERIFIER_KEYS_URL } from "../lib/admob-ssv.ts";
 import { IAP_PRODUCTS, IapUnavailableError, storeIdsFor, verifyWithRevenueCat } from "../lib/iap.ts";
 
 let fails = 0;
@@ -102,6 +102,28 @@ ok(adNetworkAllowed("x") && adNetworkAllowed(null), "ağ listesi boşsa ağ dene
 process.env.ADMOB_AD_NETWORKS = "5450213213286189855";
 ok(adNetworkAllowed("5450213213286189855") && !adNetworkAllowed("1"), "ağ izin listesi");
 delete process.env.ADMOB_AD_NETWORKS;
+
+// Geri çağrı kararı (decideSsv): önce "ödül kaydı mı?", sonra birim/ağ izni
+{
+  const U = "11111111-1111-1111-1111-111111111111";
+  const full = { adNetwork: "5450213213286189855", adUnit: "1116316980", customData: "ref-abc", rewardAmount: 20, transactionId: "tx1", userId: U };
+  process.env.ADMOB_AD_UNITS = "ca-app-pub-4753855479328158/1116316980";
+  // AdMob konsolunun doğrulama isteği: örnek reklam birimi, kullanıcı/custom_data yok → 200, hiçbir şey yazılmaz (birim izinsiz olsa bile)
+  const consolePing = { adNetwork: "5450213213286189855", adUnit: "1234567890", customData: null, rewardAmount: 5, transactionId: "123456789", userId: null };
+  ok(decideSsv(consolePing).action === "ignore", "konsol doğrulama isteği (izinsiz birim, kullanıcı yok): yok sayılır, 400 değil");
+  ok(decideSsv({ ...full, userId: "kullanici" }).action === "ignore", "geçersiz userId: yazmadan yok sayılır");
+  ok(decideSsv({ ...full, customData: null }).action === "ignore" && decideSsv({ ...full, customData: "x".repeat(101) }).action === "ignore", "custom_data yok/çok uzun: yok sayılır");
+  ok(decideSsv({ ...full, transactionId: null }).action === "ignore", "transaction_id yok: yok sayılır");
+  ok(decideSsv(full).action === "record", "tam istek + izinli birim (kısa kimlik tam kimlikle eşleşir): kayıt yazılır");
+  const bad = decideSsv({ ...full, adUnit: "555" });
+  ok(bad.action === "reject" && bad.reason === "ad_unit_not_allowed", "kayıt yazılacak istekte izinsiz birim: 400 (nedeni ad_unit_not_allowed)");
+  process.env.ADMOB_AD_NETWORKS = "5450213213286189855";
+  const badNet = decideSsv({ ...full, adNetwork: "1" });
+  ok(badNet.action === "reject" && badNet.reason === "ad_network_not_allowed" && decideSsv(full).action === "record", "izinsiz ağ: 400 (ad_network_not_allowed); izinli ağ: kayıt");
+  delete process.env.ADMOB_AD_NETWORKS;
+  delete process.env.ADMOB_AD_UNITS;
+  ok(decideSsv(full).action === "reject", "ADMOB_AD_UNITS tanımlı değilse kayıt yazılacak istek reddedilir");
+}
 
 // ── RevenueCat (IAP) ─────────────────────────────────────────────────────────
 const U = "11111111-1111-1111-1111-111111111111";
