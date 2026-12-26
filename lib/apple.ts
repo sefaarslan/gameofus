@@ -17,10 +17,23 @@ interface AppleConfig {
   clientId: string;
 }
 
+/**
+ * .p8 içeriğini PEM'e çevirir. Ortam değişkeni panellerinde satır sonları sık bozulur: üç biçim de kabul edilir —
+ * gerçek satır sonları, `\n` yazıları ya da tek satırda boşlukla ayrılmış (BEGIN ve END satırları şarttır).
+ */
+export function normalizePem(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  const text = raw.trim().replace(/^["']|["']$/g, "").replace(/\\n/g, "\n");
+  const m = text.match(/-----BEGIN ([A-Z ]+)-----([\s\S]*?)-----END \1-----/);
+  if (!m) return text;
+  const body = m[2].replace(/\s+/g, "");
+  return `-----BEGIN ${m[1]}-----\n${body.match(/.{1,64}/g)?.join("\n") ?? ""}\n-----END ${m[1]}-----\n`;
+}
+
 export function appleConfig(): AppleConfig | null {
   const teamId = process.env.APPLE_TEAM_ID;
   const keyId = process.env.APPLE_KEY_ID;
-  const privateKey = process.env.APPLE_PRIVATE_KEY?.replace(/\\n/g, "\n");
+  const privateKey = normalizePem(process.env.APPLE_PRIVATE_KEY);
   const clientId = process.env.APPLE_CLIENT_ID;
   return teamId && keyId && privateKey && clientId ? { teamId, keyId, privateKey, clientId } : null;
 }

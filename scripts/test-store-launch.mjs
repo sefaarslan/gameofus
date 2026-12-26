@@ -21,6 +21,28 @@ Object.assign(process.env, {
   APPLE_CLIENT_ID: "app.gameofus",
   APPLE_PRIVATE_KEY: apple.privateKey.export({ type: "pkcs8", format: "pem" }).replace(/\n/g, "\\n"),
 });
+// Ortam değişkeni panellerinde .p8 farklı biçimlerde girilebilir: hepsi aynı imzayı üretebilmeli
+{
+  const pem = apple.privateKey.export({ type: "pkcs8", format: "pem" });
+  const forms = {
+    "gerçek satır sonları": pem,
+    "\\n yazıları": pem.replace(/\n/g, "\\n"),
+    "tek satır, boşlukla": pem.trim().replace(/\n/g, " "),
+    "tırnaklı": `"${pem.replace(/\n/g, "\\n")}"`,
+  };
+  for (const [name, value] of Object.entries(forms)) {
+    process.env.APPLE_PRIVATE_KEY = value;
+    let good = false;
+    try {
+      const [hh, pp, ss] = appleClientSecret(appleConfig(), 1_800_000_000).split(".");
+      good = verify("sha256", Buffer.from(`${hh}.${pp}`), { key: apple.publicKey, dsaEncoding: "ieee-p1363" }, Buffer.from(ss, "base64url"));
+    } catch {
+      good = false;
+    }
+    ok(good, `APPLE_PRIVATE_KEY biçimi okunur: ${name}`);
+  }
+  process.env.APPLE_PRIVATE_KEY = pem.replace(/\n/g, "\\n");
+}
 const jwt = appleClientSecret(appleConfig(), 1_800_000_000);
 const [h, p, s] = jwt.split(".");
 const header = JSON.parse(Buffer.from(h, "base64url"));

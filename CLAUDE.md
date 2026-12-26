@@ -168,7 +168,7 @@ bkz. Bölüm 7 — Performans & Veri Akışı Kuralları.)
   **`lite` ve üstü için oda kurma ücretsiz ve sınırsızdır** (`FREE_ROOMS_MIN_TIER`, `lib/tier.ts`): coin düşülmez (iade de yok), saatlik/günlük `create_room` sınırı uygulanmaz; yalnızca betikle seri açmayı durduran **kullanıcı başına dakikada 5** sınırı vardır (`reserveRateLimitSlot`, eşzamanlı isteklere dayanıklı). Saatlik/günlük sınır `free` tier ve anonim web içindir. Tier okunamazsa istek `500` ile durur (paketliden coin düşülmesin).
   AI iadesi güncel fiyatı değil **gerçekten düşülen tutarı** geri verir (`refundIfCharged`, `refundSoloIfCharged`).
   **Satın alma (2026-12-07):** `POST /api/iap/verify` (RevenueCat v2 ile doğrular, `iap_apply` SQL ile atomik/idempotent uygular; hediye coin hesap başına bir kez, geri yükleme coin vermez, silinmiş hesabın paketi yeni hesaba geri yüklenir) ve `GET /api/users/purchases`; ayrıntı `docs/API_SPEC.md` §10a. Ortam: `REVENUECAT_API_KEY`, `REVENUECAT_PROJECT_ID` (yoksa `503 IAP_UNAVAILABLE`). Test: `node --no-warnings scripts/test-store-launch.mjs` (birim) ve `IAP_ALLOW_TEST_OVERRIDE=1 npx next dev -p 3001` + `BASE=http://localhost:3001 node --no-warnings scripts/test-iap-api.mjs`.
-  **Reklam ödülü SSV:** `GET /api/ads/ssv` + `AD_SSV_ENFORCE=true` (`ADMOB_AD_UNITS` izin listesi zorunlu). **Apple yetki iptali:** `DELETE /api/users/me` gövdesinde `appleAuthorizationCode` (`APPLE_*` ortam değişkenleri). `app-ads.txt`: `ADMOB_PUBLISHER_ID`.
+  **Reklam ödülü SSV:** `GET /api/ads/ssv` + `AD_SSV_ENFORCE=true` (`ADMOB_AD_UNITS` izin listesi zorunlu). **Apple yetki iptali:** `DELETE /api/users/me` gövdesinde `appleAuthorizationCode` (`APPLE_*` ortam değişkenleri: `APPLE_CLIENT_ID` = iOS bundle ID `app.gameofus`, `APPLE_TEAM_ID` = `B9K63ZPD7Z`; `APPLE_PRIVATE_KEY` .p8 içeriği, gerçek satır sonu / `\n` yazısı / tek satır boşluklu hepsi okunur: `normalizePem`, `lib/apple.ts`). `app-ads.txt`: `ADMOB_PUBLISHER_ID`.
   **Paketler (karar 2026-11-27):**
   Satışta tek ücretli paket: **Bir fincan kahve** (`lite`, 299 TL tek seferlik: 1.000 coin hediye, ücretsiz sınırsız oda, 10 soruluk setler, Karma Tur, kılavuzlar, özel gün kategorileri, reklamsız); **Kahve kokusu** (`free`) girişle otomatik.
   **`premium` tier satılmıyor** (yükseltme, Cesur ve "yeni oyunlar" mağaza çıkışı sonrasına ertelendi): `iap/verify` yalnızca `tier_lite` → `lite` eşlemeli, `premium`'a ulaşan hiçbir yol olmamalı; şemadaki `premium` değeri ve Cesur'un `min_tier`'ı kalır. **Cesur gizlidir** (`PREMIUM_TIER_ON_SALE = false`, `lib/tier.ts`): `GET /api/categories` döndürmez, oda kurmada `400 INVALID_PAYLOAD`; mevcut Cesur odaları oynanır. Satış açılınca bayrak `true` yapılır.
@@ -542,8 +542,9 @@ Ayrıntılı durum için `docs/PRD.md` Bölüm 21 esas alınır. Özet:
 - **Mobil (devam ediyor, ayrı repo):** giriş zorunlu (Google/Apple), coin + tier modeli, IAP, geçmiş,
   push, deep link, hesap silme, AI yorum. İş listesi: `gameofus-mobile/tasklist.md`.
 - **Sıradaki web işleri:** satın alma ve reklam doğrulamasının gerçek hesaplarla denenmesi (RevenueCat, AdMob), doğum tarihi/yaş
-  doğrulama (yalnızca mobil gerektirdiğinde), universal link dosyaları (`apple-app-site-association`,
-  `assetlinks.json`), sonuç paylaşım kartları.
+  doğrulama (yalnızca mobil gerektirdiğinde), Android universal link dosyası (`assetlinks.json`; iOS tarafı
+  `/.well-known/apple-app-site-association` yayında, kimlik `B9K63ZPD7Z.app.gameofus`, desenler dil önekli ve öneksiz davet linklerini kapsar),
+  sonuç paylaşım kartları.
 - **Sonraya:** PWA install prompt, admin panel, eski anonim oda temizleme job'u, HttpOnly cookie hardening.
 
 ---

@@ -62,7 +62,8 @@ GET  /api/ads/ssv                 (kimliksiz; AdMob ödüllü reklam SSV geri ç
 ```
 
 Statik dosya (API değil): `GET /guides/{tr|en|es}.json` — özel gün kılavuzları, kimlik gerekmez (bkz. §10e). `GET /app-ads.txt` — AdMob yetkili satıcı satırı
-(`ADMOB_PUBLISHER_ID` ortam değişkeninden; tanımlı değilse 404). Yasal sayfalar ve mağaza bağlantıları: §10f.
+(`ADMOB_PUBLISHER_ID` ortam değişkeninden; tanımlı değilse 404). `GET /.well-known/apple-app-site-association` — iOS evrensel bağlantılar (aşağıya bkz.).
+Yasal sayfalar ve mağaza bağlantıları: §10f.
 
 Ayrı bir `calculate-results` endpoint'i **yoktur**: sonuç, ikinci oyuncu `complete` çağırdığında aynı
 istek içinde hesaplanır. Ödeme yalnızca mobilde (RevenueCat) ve `POST /api/iap/verify` ile doğrulanır; Lemon Squeezy webhook'u **kullanılmaz**.
@@ -695,6 +696,10 @@ Yeni kılavuz yayınlamak = dosyaları düzenleyip deploy etmek (mobil sürüm g
 - Kullanım Koşulları (EULA; Apple'ın özel EULA için istediği maddeler "Uygulama mağazaları" bölümünde): `https://www.gameofus.app/{dil}/terms`
 - Hesap silme: `https://www.gameofus.app/{dil}/account-deletion` (metin gizlilik politikasının `#account-deletion` bölümünden üretilir)
 - `https://www.gameofus.app/app-ads.txt` (bkz. §2)
+- **iOS evrensel bağlantılar:** `https://www.gameofus.app/.well-known/apple-app-site-association` (yönlendirmesiz `200`, `Content-Type: application/json`, uzantısız;
+  `app/.well-known/apple-app-site-association/route.ts`). Uygulama kimliği `B9K63ZPD7Z.app.gameofus` (Ekip ID + bundle ID). Paylaşım linkleri dil önekiyle üretildiği için
+  (`/{tr|en|es}/game/room/{kod}`) desenler hem `/game/room/*` hem `/tr|en|es/game/room/*`'dir. Mobil, gelen yolu `/{dil}/game/room/{kod}` ve `/game/room/{kod}` olarak çözmelidir.
+  Android karşılığı (`assetlinks.json`) henüz yok.
 
 ---
 
