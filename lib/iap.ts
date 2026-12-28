@@ -25,8 +25,9 @@ export const IAP_PRODUCTS: Record<IapProductId, IapProduct> = {
 
 /**
  * Mağaza (App Store Connect / Play Console) ürün kimlikleri. Mobil `STORE_IDS` ile aynı (şu an yer tutucu: mağaza ürünleri açılınca
- * gerçek kimliklerle güncellenir). `IAP_STORE_PRODUCT_IDS` ortam değişkeni (JSON, ör. {"tier_lite":"prod1a2b"}) bunları geçersiz kılar:
- * RevenueCat v2 `product_id` mağaza kimliği değil kendi ürün kimliğiyse oradan eşlenir.
+ * gerçek kimliklerle güncellenir). `IAP_STORE_PRODUCT_IDS` ortam değişkeni (JSON, ör. {"tier_lite":"prod1a2b"}) bunlara EK kimlik tanımlar.
+ * RevenueCat v2 satın alma kaydındaki `product_id` mağaza kimliği değil RevenueCat'in kendi ürün kimliğidir (`prod…`): burada
+ * tanımlı değilse ürün RevenueCat'ten okunup `store_identifier`'ı ile eşlenir (bkz. `matchProduct`).
  */
 const DEFAULT_STORE_IDS: Record<IapProductId, string> = {
   tier_lite: "gameofus.tier.lite",
@@ -63,17 +64,67 @@ export class IapUnavailableError extends Error {
 }
 
 interface RcPurchase {
+  id?: string;
   customer_id?: string;
   product_id?: string;
   store?: string;
   store_purchase_identifier?: string;
   environment?: string;
+  status?: string;
+  purchased_at?: number;
+}
+
+function rcConfig() {
+  const key = process.env.REVENUECAT_API_KEY;
+  const project = process.env.REVENUECAT_PROJECT_ID;
+  if (!key || !project) throw new IapUnavailableError("not_configured");
+  return { key, base: `https://api.revenuecat.com/v2/projects/${encodeURIComponent(project)}` };
+}
+
+/** RevenueCat GET. 404 → null; diğer hatalar (yetki eksikliği dahil) → `upstream`. Log'a yalnızca durum kodu ve uç türü yazılır. */
+async function rcGet<T>(path: string, endpoint: "purchase_search" | "customer_purchases" | "product"): Promise<T | null> {
+  const { key, base } = rcConfig();
+  let res: Response;
+  try {
+    res = await fetch(base + path, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10_000) });
+  } catch {
+    throw new IapUnavailableError("upstream");
+  }
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    console.error("[iap] RevenueCat hatası", { endpoint, status: res.status }); // 401/403 = anahtar ya da izin eksik
+    throw new IapUnavailableError("upstream");
+  }
+  const data = (await res.json().catch(() => null)) as T | null;
+  if (!data) throw new IapUnavailableError("upstream");
+  return data;
+}
+
+/** RevenueCat ürün kimliği → mağaza kimliği (değişmez; ürün ucu dakikada 60 istekle sınırlı olduğu için süreç içinde önbelleklenir). */
+const storeIdCache = new Map<string, string>();
+
+async function storeIdentifierOf(rcProductId: string): Promise<string | null> {
+  const cached = storeIdCache.get(rcProductId);
+  if (cached) return cached;
+  const product = await rcGet<{ store_identifier?: string }>(`/products/${encodeURIComponent(rcProductId)}`, "product");
+  const id = product?.store_identifier || null;
+  if (id) storeIdCache.set(rcProductId, id);
+  return id;
+}
+
+/** Satın alma kaydının `product_id`'si katalogdaki hangi ürün? Tanınmıyorsa null. İzin: `project_configuration:products:read`. */
+async function matchProduct(rcProductId: string): Promise<IapProductId | null> {
+  const ids = Object.keys(IAP_PRODUCTS) as IapProductId[];
+  const direct = ids.find((p) => storeIdsFor(p).includes(rcProductId));
+  if (direct) return direct;
+  const storeId = await storeIdentifierOf(rcProductId);
+  return (storeId && ids.find((p) => storeIdsFor(p).includes(storeId))) || null;
 }
 
 /**
  * İşlemi RevenueCat'te arar: `GET /v2/projects/{project}/purchases?store_purchase_identifier=<işlem>` (v2 gizli anahtar,
- * `customer_information:purchases:read` izni). Ortam: `REVENUECAT_API_KEY`, `REVENUECAT_PROJECT_ID`.
- * NOT: alanlar RevenueCat belgesine göre yazıldı; ilk sandbox satın almasında doğrulanmalı (`product_id` mağaza kimliği mi?).
+ * `customer_information:purchases:read`; ürün eşleme için ayrıca `project_configuration:products:read`).
+ * Ortam: `REVENUECAT_API_KEY`, `REVENUECAT_PROJECT_ID`. İade edilmiş işlem `not_found` sayılır.
  */
 export async function verifyWithRevenueCat(input: {
   userId: string;
@@ -81,29 +132,59 @@ export async function verifyWithRevenueCat(input: {
   transactionId: string;
   platform: IapPlatform;
 }): Promise<VerifyResult> {
-  const key = process.env.REVENUECAT_API_KEY;
-  const project = process.env.REVENUECAT_PROJECT_ID;
-  if (!key || !project) throw new IapUnavailableError("not_configured");
-
-  const url = `https://api.revenuecat.com/v2/projects/${encodeURIComponent(project)}/purchases?store_purchase_identifier=${encodeURIComponent(input.transactionId)}`;
-  let res: Response;
-  try {
-    res = await fetch(url, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10_000) });
-  } catch {
-    throw new IapUnavailableError("upstream");
-  }
-  if (res.status === 404) return { ok: false, reason: "not_found" };
-  if (!res.ok) throw new IapUnavailableError("upstream");
-  const data = (await res.json().catch(() => null)) as { items?: RcPurchase[] } | null;
-  const items = (data?.items ?? []).filter((p) => p.store_purchase_identifier === input.transactionId);
+  const data = await rcGet<{ items?: RcPurchase[] }>(`/purchases?store_purchase_identifier=${encodeURIComponent(input.transactionId)}`, "purchase_search");
+  const items = (data?.items ?? []).filter((p) => p.store_purchase_identifier === input.transactionId && p.status !== "refunded");
   if (items.length === 0) return { ok: false, reason: "not_found" };
 
   const mine = items.filter((p) => p.customer_id === input.userId);
   if (mine.length === 0) return { ok: false, reason: "user_mismatch" };
   const sameStore = mine.filter((p) => p.store === storeOf(input.platform));
   if (sameStore.length === 0) return { ok: false, reason: "store_mismatch" };
-  const allowed = storeIdsFor(input.productId);
-  const match = sameStore.find((p) => !!p.product_id && allowed.includes(p.product_id));
-  if (!match) return { ok: false, reason: "product_mismatch" };
-  return { ok: true, sandbox: match.environment === "sandbox" };
+  for (const p of sameStore) {
+    if (p.product_id && (await matchProduct(p.product_id)) === input.productId) return { ok: true, sandbox: p.environment === "sandbox" };
+  }
+  return { ok: false, reason: "product_mismatch" };
+}
+
+export interface OwnedPurchase {
+  productId: IapProductId;
+  transactionId: string;
+  platform: IapPlatform;
+  sandbox: boolean;
+}
+
+const MAX_PAGES = 10;
+
+/**
+ * Müşterinin (RevenueCat appUserID = Supabase kullanıcı kimliği) geçerli tek seferlik satın almaları, eskiden yeniye:
+ * `GET /v2/projects/{project}/customers/{kullanıcı}/purchases`. Yalnızca `status: owned`, App Store / Play Store ve katalogdaki
+ * ürünler döner. RevenueCat'in hiç görmediği müşteri (404) → boş liste.
+ */
+export async function listRevenueCatPurchases(userId: string): Promise<OwnedPurchase[]> {
+  const found: Array<OwnedPurchase & { at: number }> = [];
+  let after: string | null = null;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const query: string = `limit=100${after ? `&starting_after=${encodeURIComponent(after)}` : ""}`;
+    const data: { items?: RcPurchase[]; next_page?: string | null } | null = await rcGet(
+      `/customers/${encodeURIComponent(userId)}/purchases?${query}`,
+      "customer_purchases",
+    );
+    const items = data?.items ?? [];
+    for (const p of items) {
+      if (p.status !== "owned" || !p.product_id || !p.store_purchase_identifier) continue;
+      if (p.store !== "app_store" && p.store !== "play_store") continue;
+      const productId = await matchProduct(p.product_id);
+      if (!productId) continue;
+      found.push({
+        productId,
+        transactionId: p.store_purchase_identifier,
+        platform: p.store === "app_store" ? "ios" : "android",
+        sandbox: p.environment === "sandbox",
+        at: p.purchased_at ?? 0,
+      });
+    }
+    after = items[items.length - 1]?.id ?? null;
+    if (!data?.next_page || !after) break;
+  }
+  return found.sort((a, b) => a.at - b.at).map(({ productId, transactionId, platform, sandbox }) => ({ productId, transactionId, platform, sandbox }));
 }

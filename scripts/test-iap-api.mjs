@@ -14,8 +14,8 @@ const ok = (c, m) => { console.log((c ? "✔ " : "✗ ") + m); if (!c) fails++; 
 const users = [];
 const txs = [];
 
-async function call(method, path, { jwt, body, verdict, raw } = {}) {
-  const headers = { "Content-Type": "application/json", ...(jwt ? { Authorization: `Bearer ${jwt}` } : {}), ...(verdict ? { "x-iap-test": verdict } : {}) };
+async function call(method, path, { jwt, body, verdict, purchases, raw } = {}) {
+  const headers = { "Content-Type": "application/json", ...(jwt ? { Authorization: `Bearer ${jwt}` } : {}), ...(verdict ? { "x-iap-test": verdict } : {}), ...(purchases ? { "x-iap-test-purchases": typeof purchases === "string" ? purchases : JSON.stringify(purchases) } : {}) };
   const r = await fetch(BASE + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
   return { status: r.status, json: raw ? null : await r.json().catch(() => null), text: raw ? await r.text() : null };
 }
@@ -68,6 +68,23 @@ try {
   ok((await call("GET", "/api/users/purchases", { jwt: B.jwt })).json?.length === 0, "başka kullanıcının satın almaları görünmez");
   ok((await call("GET", "/api/users/purchases")).status === 401, "liste JWT'siz → 401");
 
+  // ── Geri yükleme ucu ─────────────────────────────────────────────────────
+  const restore = (u, purchases) => call("POST", "/api/iap/restore", { jwt: u.jwt, body: {}, purchases });
+  const owned = (productId, transactionId) => ({ productId, transactionId, platform: "ios", sandbox: true });
+  ok((await call("POST", "/api/iap/restore", { body: {} })).status === 401, "restore JWT'siz → 401");
+  r = await restore(B, "unavailable");
+  ok(r.status === 503 && r.json?.error?.code === "IAP_UNAVAILABLE", "restore: RevenueCat erişilemiyor → 503");
+  const bStart = (await me(B)).room_credits;
+  r = await restore(B, []);
+  ok(r.status === 200 && r.json.applied === 0 && r.json.tier === "free" && r.json.balance === bStart, "restore: satın alma yok → applied 0");
+  r = await restore(B, [owned("tier_lite", tLite)]);
+  ok(r.status === 200 && r.json.applied === 0 && r.json.tier === "free", "restore: başka hesabın işlemi atlanır");
+  const bList = [owned("tier_lite", tx(20)), owned("coins_1000", tx(21))];
+  r = await restore(B, bList);
+  ok(r.json?.applied === 2 && r.json.tier === "lite" && r.json.balance === bStart + 2000, "restore: işlenmemiş işlemler uygulanır (hediye + paket)");
+  r = await restore(B, bList);
+  ok(r.json?.applied === 0 && r.json.balance === bStart + 2000, "restore tekrar: coin eklenmez");
+
   // ── Hesap silinince geri yükleme ─────────────────────────────────────────
   const del = await call("DELETE", "/api/users/me", { jwt: A.jwt, body: { confirm: true } });
   ok(del.status === 200 && del.json?.deleted === true && del.json.appleRevoke === null, "hesap silindi (Apple kullanıcısı değil: appleRevoke null)");
@@ -75,7 +92,7 @@ try {
   const cStart = (await me(C)).room_credits;
   r = await verify(C, "tier_lite", tLite);
   ok(r.status === 200 && r.json.applied === false && r.json.restored === true && r.json.tier === "lite" && r.json.balance === cStart, "silinmiş hesabın paketi yeni hesaba geri yüklenir, coin VERİLMEZ");
-  r = await verify(C, "coins_2500", txs[4]);
+  r = await verify(C, "coins_2500", `TEST-${stamp}-11`);
   ok(r.json?.applied === false && r.json.balance === cStart, "silinmiş hesabın coin paketi tekrar kullanılamaz");
 
   // ── Reklam SSV ucu (imza) ────────────────────────────────────────────────

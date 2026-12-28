@@ -3,8 +3,8 @@ import { getAuthUser } from "@/lib/auth";
 import { corsOptions } from "@/lib/cors";
 import { apiError, apiOk } from "@/lib/api";
 import { checkRateLimitWindow } from "@/lib/rate-limit";
-import { createAdminClient } from "@/lib/supabase/server";
-import { IAP_PRODUCTS, IapUnavailableError, isIapProductId, storeOf, verifyWithRevenueCat, type IapPlatform, type VerifyResult } from "@/lib/iap";
+import { applyPurchase } from "@/lib/iap-apply";
+import { IapUnavailableError, isIapProductId, verifyWithRevenueCat, type IapPlatform, type VerifyResult } from "@/lib/iap";
 
 export function OPTIONS() {
   return corsOptions();
@@ -62,23 +62,11 @@ export async function POST(req: NextRequest) {
   }
 
   // 2) Uygula (atomik + idempotent)
-  const product = IAP_PRODUCTS[productId];
-  const { data, error } = await createAdminClient().rpc("iap_apply", {
-    p_user: user.id,
-    p_product: productId,
-    p_kind: product.kind,
-    p_tier: product.tier ?? null,
-    p_coins: product.coins,
-    p_provider: storeOf(platform as IapPlatform),
-    p_tx: transactionId,
-    p_sandbox: verdict.sandbox,
-  });
-  if (error) {
-    if (error.message.includes("PURCHASE_USER_MISMATCH")) return apiError("PURCHASE_USER_MISMATCH", "Bu satın alma başka bir hesaba ait.", 409);
-    console.error("[iap] uygulanamadı", { code: error.code });
+  const result = await applyPurchase(user.id, { productId, transactionId, platform: platform as IapPlatform, sandbox: verdict.sandbox });
+  if ("error" in result) {
+    if (result.error === "user_mismatch") return apiError("PURCHASE_USER_MISMATCH", "Bu satın alma başka bir hesaba ait.", 409);
     return apiError("INTERNAL_ERROR", "Satın alma uygulanamadı.", 500);
   }
-  const row = (data as Array<{ balance: number; tier: string; applied: boolean; restored: boolean }> | null)?.[0];
-  if (!row) return apiError("INTERNAL_ERROR", "Satın alma uygulanamadı.", 500);
-  return apiOk({ balance: row.balance, tier: row.tier, applied: row.applied, restored: row.restored });
+  const { balance, tier, applied, restored } = result.row;
+  return apiOk({ balance, tier, applied, restored });
 }

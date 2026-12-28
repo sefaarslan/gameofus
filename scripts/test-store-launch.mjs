@@ -3,7 +3,7 @@
 import { generateKeyPairSync, sign, verify, createPublicKey } from "node:crypto";
 import { appleClientSecret, appleConfig, revokeAppleAuthorization } from "../lib/apple.ts";
 import { adNetworkAllowed, adUnitAllowed, decideSsv, resetSsvKeyCache, verifySsvQuery, VERIFIER_KEYS_URL } from "../lib/admob-ssv.ts";
-import { IAP_PRODUCTS, IapUnavailableError, storeIdsFor, verifyWithRevenueCat } from "../lib/iap.ts";
+import { IAP_PRODUCTS, IapUnavailableError, listRevenueCatPurchases, storeIdsFor, verifyWithRevenueCat } from "../lib/iap.ts";
 
 let fails = 0;
 const ok = (c, m) => { console.log((c ? "✔ " : "✗ ") + m); if (!c) fails++; };
@@ -161,6 +161,46 @@ rcStatus = 500;
 ok(await rejects(() => verifyWithRevenueCat(input), (e) => e instanceof IapUnavailableError && e.kind === "upstream"), "RevenueCat hatası: upstream (503)");
 rcStatus = 404;
 ok((await verifyWithRevenueCat(input)).reason === "not_found", "404: not_found");
+
+
+// product_id RevenueCat'in kendi kimliği (prod…): ürün ucundan store_identifier okunur
+rcStatus = 200;
+const products = { prodLite: "gameofus.tier.lite", prodPack: "gameofus.coins.2500", prodOther: "baska.urun" };
+let productCalls = 0;
+globalThis.fetch = async (url) => {
+  const m = String(url).match(/\/products\/(\w+)/);
+  if (m) { productCalls++; return json({ store_identifier: products[m[1]] }); }
+  return json({ items: rcItems });
+};
+rcItems = [item({ product_id: "prodLite" })];
+ok((await verifyWithRevenueCat(input)).ok, "RevenueCat ürün kimliği mağaza kimliğine çözülür");
+await verifyWithRevenueCat(input);
+ok(productCalls === 1, "ürün çözümlemesi önbelleklenir");
+rcItems = [item({ status: "refunded" })];
+ok((await verifyWithRevenueCat(input)).reason === "not_found", "iade edilmiş işlem doğrulanmaz");
+
+// ── Geri yükleme listesi ─────────────────────────────────────────────────────
+const urls = [];
+const owned = (id, over) => item({ id, status: "owned", store_purchase_identifier: "tx" + id, product_id: "prodLite", ...over });
+const pages = [
+  { items: [owned("1", { purchased_at: 2 }), owned("2", { status: "refunded" }), owned("3", { store: "stripe" })], next_page: "/next" },
+  { items: [owned("4", { product_id: "prodPack", store: "play_store", environment: "sandbox", purchased_at: 1 }), owned("5", { product_id: "prodOther" })], next_page: null },
+];
+globalThis.fetch = async (url) => {
+  const u = String(url);
+  const m = u.match(/\/products\/(\w+)/);
+  if (m) return json({ store_identifier: products[m[1]] });
+  urls.push(u);
+  return json(pages[urls.length - 1]);
+};
+const list = await listRevenueCatPurchases(U);
+ok(urls[0].includes(`/v2/projects/proj1/customers/${U}/purchases?limit=100`) && urls[1].includes("starting_after=3"), "müşteri listesi sayfalanır");
+ok(list.length === 2 && list[0].productId === "coins_2500" && list[0].platform === "android" && list[0].sandbox && list[1].productId === "tier_lite" && list[1].transactionId === "tx1",
+  "yalnızca owned + mağaza + katalog ürünleri, eskiden yeniye (iade/stripe/yabancı ürün atlanır)");
+globalThis.fetch = async () => new Response("x", { status: 404 });
+ok((await listRevenueCatPurchases(U)).length === 0, "bilinmeyen müşteri: boş liste");
+globalThis.fetch = async () => new Response("x", { status: 403 });
+ok(await rejects(() => listRevenueCatPurchases(U), (e) => e instanceof IapUnavailableError && e.kind === "upstream"), "izin eksik (403): upstream (503)");
 
 globalThis.fetch = realFetch;
 void createPublicKey;

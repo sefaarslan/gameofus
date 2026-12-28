@@ -57,6 +57,7 @@ DELETE /api/users/ai-reports/solo/[sessionId]   (mobil; solo AI analizini "Anali
 POST /api/users/coins/spend       (mobil, Bearer JWT)
 POST /api/users/coins/earn        (mobil, Bearer JWT; reklam ödülü AD_SSV_ENFORCE ile SSV doğrulamalı)
 POST /api/iap/verify              (mobil, Bearer JWT; satın almayı doğrula + uygula, bkz. §10a "Satın almalar")
+POST /api/iap/restore             (mobil, Bearer JWT; satın alımları geri yükle, bkz. §10a "Satın almalar")
 GET  /api/users/purchases         (mobil, Bearer JWT; satın alma geçmişi, düz dizi, ETag)
 GET  /api/ads/ssv                 (kimliksiz; AdMob ödüllü reklam SSV geri çağrısı, Google imzalı)
 ```
@@ -556,8 +557,9 @@ solo günlük set +25 (solo `complete` içinde, bkz. §10b). **Miktarı istemci 
 - **Satın almalar (IAP, RevenueCat):** `POST /api/iap/verify` `{ productId: "tier_lite" | "coins_1000" | "coins_2500", transactionId, platform: "ios" | "android" }`
   → `200 { balance, tier, applied, restored }`. `transactionId` = mağaza işlem kimliği (iOS transactionId / Android orderId `GPA.…`). Sunucu işlemi
   RevenueCat'te arar (`GET /v2/projects/{REVENUECAT_PROJECT_ID}/purchases?store_purchase_identifier=…`, `REVENUECAT_API_KEY` v2 gizli anahtar,
-  `customer_information:purchases:read`); işlem bu kullanıcının (RevenueCat appUserID = Supabase kullanıcı id), aynı mağazanın ve bu ürünün olmalı
-  (mağaza ürün kimlikleri `lib/iap.ts`, mobil `STORE_IDS` ile aynı; `IAP_STORE_PRODUCT_IDS` JSON ile RevenueCat ürün kimliği eşlenebilir). Sonra
+  `customer_information:purchases:read` + ürün eşleme için `project_configuration:products:read`); işlem bu kullanıcının (RevenueCat appUserID = Supabase kullanıcı id), aynı mağazanın ve bu ürünün olmalı
+  (mağaza ürün kimlikleri `lib/iap.ts`, mobil `STORE_IDS` ile aynı; RevenueCat'in `product_id`'si kendi kimliğidir, `GET /v2/projects/{…}/products/{product_id}` ile
+  `store_identifier`'a çözülür; `IAP_STORE_PRODUCT_IDS` JSON ile ek kimlik tanımlanabilir; iade edilmiş işlem `not_found`). Sonra
   `iap_apply` (SQL, atomik + idempotent) uygular:
   - `tier_lite`: tier `lite` (yalnızca yükselir; `premium`'a ulaşan ürün YOK), hediye **1000 coin hesap başına bir kez** (`credit_transactions` ref `tier_gift`).
   - `coins_1000` / `coins_2500`: her yeni işlemde coin (ref `iap:<transactionId>`).
@@ -567,6 +569,12 @@ solo günlük set +25 (solo `complete` içinde, bkz. §10b). **Miktarı istemci 
     `409 PURCHASE_USER_MISMATCH` (işlem başka bir hesaba ait) · `429 RATE_LIMITED` (dakikada 20) · `503 IAP_UNAVAILABLE` (RevenueCat erişilemiyor ya da
     sunucuda anahtar yok; tekrar denenebilir). Sandbox satın almaları kabul edilir ve `purchases.sandbox` ile işaretlenir (App Store incelemesi sandbox kullanır).
   Bakiye/tier'ın kaynağı yine `GET /api/users/me`'dir (yanıttaki `balance`/`tier` aynı değerdir).
+- **Geri yükleme:** `POST /api/iap/restore`, gövde `{}` (RevenueCat React Native SDK'sı geri yüklemede mağaza işlem kimliği vermediği için) →
+  `200 { balance, tier, applied }`. Sunucu kullanıcının satın almalarını listeler (`GET /v2/projects/{…}/customers/{kullanıcı id}/purchases`,
+  sayfalı), yalnızca `status: owned` + App Store / Play Store + katalog ürünlerini `iap_apply` ile eskiden yeniye uygular. Kurallar `verify` ile aynıdır:
+  hediye coin hesap başına bir kez, işlenmiş işlem coin eklemez, silinmiş hesabın tier paketi geri yüklenir (coin yok); başka (yaşayan) hesaba ait işlem
+  sessizce atlanır; ödenmiş ama hiç doğrulanmamış işlem burada uygulanır. `applied` = yeni işlenen ya da bu hesaba taşınan işlem sayısı (`0` hata değildir;
+  tier zaten varsa `tier` alanından anlaşılır). Hatalar: `401 UNAUTHORIZED` · `429 RATE_LIMITED` (dakikada 10) · `503 IAP_UNAVAILABLE`.
 - `GET /api/users/purchases` → **düz dizi**, en yeni önce (en çok 200): `[{ productId, kind: "tier" | "coins", platform, transactionId, coins, tier, status,
   sandbox, restoredAt, createdAt }]` (`coins` = bu işlemle gerçekten eklenen coin). Yalnızca çağıranın kayıtları; ETag/`If-None-Match` → 304; JWT yoksa `401`.
 - `POST /api/rooms/[roomCode]/join` (mobil): `platform: "mobile"` + Bearer JWT zorunlu (`401`); misafir katılımcı `user_id`'ye bağlanır
